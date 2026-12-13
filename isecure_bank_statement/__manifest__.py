@@ -14,6 +14,7 @@
     "author": "ISECure Oy",
     "support": "support@isecure.fi",
     "license": "AGPL-3",
+    "images": ["static/description/statement_review.png"],
     "depends": ["account_statement_import_camt"],
     "external_dependencies": {"python": ["isecure_client"]},
     "data": [
