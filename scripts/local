@@ -22,7 +22,7 @@ case "${1:-}" in
         docker compose build odoo
         docker compose stop odoo
         docker compose run --rm -T odoo odoo -d isecure_demo --no-http --addons-path="$addons" \
-            -i isecure_bank_statement,l10n_fi -u isecure_bank_statement --stop-after-init --without-demo
+            -i isecure_bank_statement,isecure_bank_payment,l10n_fi -u isecure_bank_statement,isecure_bank_payment --stop-after-init --without-demo
         if [ ! -f .local/admin-password ]; then
             openssl rand -hex 18 > .local/admin-password
         fi
@@ -35,8 +35,8 @@ case "${1:-}" in
         ;;
     test)
         docker compose run --rm -T odoo odoo -d isecure_test --addons-path="$addons" \
-            -i isecure_bank_statement -u isecure_bank_statement --stop-after-init --without-demo \
-            --test-tags /isecure_bank_statement
+            -i isecure_bank_statement,isecure_bank_payment -u isecure_bank_statement,isecure_bank_payment --stop-after-init --without-demo \
+            --test-tags /isecure_bank_statement,/isecure_bank_payment
         ;;
     profile) python3 scripts/profile.py ;;
     smoke) shell < scripts/smoke.py ;;

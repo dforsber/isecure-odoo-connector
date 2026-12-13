@@ -5,8 +5,9 @@
     bank journal. Reconciliation stays with your accounting team.</p>
     <p>The ISECure File Exchange API supports bank statement downloads, payment file uploads,
     Maventa invoice data and Vipps MobilePay reports through one integration.
-    <strong>This Odoo module currently supports bank statement imports only.</strong>
-    The other features are available directly through the same API.</p>
+    <strong>This module imports bank statements.</strong> Install the optional Finnish SEPA Payment
+    Uploads module to submit signed payment orders and follow bank feedback. Maventa and
+    Vipps MobilePay are available directly through the API outside these Odoo modules.</p>
     <img class="img-fluid w-100" src="statement_review.png"
          alt="Odoo statement review with six sample bookings, opening and closing balances and the Import to journal button"/>
     <p class="text-muted text-center">Statement review in Odoo 19 Community using sample data.</p>
@@ -28,6 +29,6 @@
     <p>Enabling the connection authorizes the Data account email, encrypted login proof,
     tenant API key, session token, selected bank, file filters and references to be sent
     to ISECure. Downloading can mark a file read. Validated originals are stored in the
-    Odoo database. No Odoo ledger data is uploaded and no payments are initiated.</p>
+    Odoo database. The statement module never sends payments or uploads Odoo ledger data.</p>
   </div>
 </section>

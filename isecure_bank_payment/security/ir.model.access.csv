@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+payment_review,Review payment file,model_isecure_payment,account.group_account_manager,1,0,0,0
+payment_report,Review payment report,model_isecure_payment_report,account.group_account_manager,1,0,0,0
+payment_approve,Approve payment file,model_isecure_payment_approval,group_approver,1,1,1,1

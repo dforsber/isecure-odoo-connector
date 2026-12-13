@@ -38,6 +38,20 @@ if not conn:
     )
     env.ref("base.user_admin").write({"password": os.environ["LOCAL_ADMIN_PASSWORD"]})
     env.cr.commit()
+# Only the isolated simulator demo gets the approval role and SEPA v9 default.
+assert conn.bank == "simulator" and conn.company_id.name == "ISECure · Local demo"
+env.ref("base.user_admin").write(
+    {
+        "group_ids": [
+            (4, env.ref("account_payment_order.group_account_payment").id),
+            (4, env.ref("isecure_bank_payment.group_approver").id),
+        ]
+    }
+)
+env.ref("account_banking_sepa_credit_transfer.sepa_credit_transfer").pain_version = (
+    "pain.001.001.09"
+)
+env.cr.commit()
 print(
     "BINDING="
     + json.dumps(

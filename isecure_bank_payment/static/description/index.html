@@ -1,0 +1,36 @@
+<section class="oe_container">
+  <div class="oe_row oe_spaced">
+    <h2 class="oe_slogan">From an Odoo vendor bill to a signed SEPA payment</h2>
+    <p>Prepare a payment order in Odoo 19 Community, sign the XML outside Odoo and
+    approve the upload through the ISECure File Exchange API. Follow the bank's
+    response in <strong>Invoicing → ISECure → Payment submissions</strong>.</p>
+    <img class="img-fluid w-100" src="payment_submissions.png"
+         alt="Odoo payment submissions with amounts, bank statuses and the next step for each order"/>
+    <p class="text-muted text-center">Payment submissions in Odoo 19 Community with synthetic data.</p>
+    <h3>What happens to each order?</h3>
+    <ol>
+      <li>Choose <strong>Prepare for ISECure</strong> on a confirmed SEPA order.
+      Review the debtor, beneficiaries, amounts and dates. Download the XML.</li>
+      <li>Sign the original bytes with the authorized key or keys outside Odoo.
+      Paste only the detached PGP signatures in <strong>Approve signed file</strong>.
+      Approval queues a real payment upload on a live connection.</li>
+      <li>Odoo keeps the receipt and checks bank reports. If delivery is uncertain,
+      verify it with the bank before creating another order. There is no automatic resend.</li>
+      <li>After the bank reports execution, verify the result and choose
+      <strong>Post and reconcile</strong>. Match the bank statement separately.</li>
+    </ol>
+    <h3>Scope and requirements</h3>
+    <p>Self-hosted Odoo 19 Community, ISECure Finnish Bank Statements 19.0.1.1.0 or later,
+    OCA SEPA Credit Transfer and ISECure Python SDK 2.x. This free add-on requires
+    a paid ISECure File Exchange subscription or separate Bank Simulator access.</p>
+    <p>Supports EUR SEPA credit transfers from a Finnish IBAN using pain.001.001.09
+    and pain.002.001.10. Tested with Bank Simulator. Live uploads are off by default.
+    Verify your OP or Nordea agreement and bank acceptance before going live.</p>
+    <h3>Data shared with ISECure</h3>
+    <p>Approved uploads send the XML, including account, beneficiary and payment details,
+    plus detached signatures through ISECure to the selected bank. The service uses
+    Data account authentication, an API key, bank file types and references.
+    Odoo stores the payment, receipt and matched reports. Report retrieval may mark files
+    as downloaded. Your private signing keys stay outside Odoo.</p>
+  </div>
+</section>

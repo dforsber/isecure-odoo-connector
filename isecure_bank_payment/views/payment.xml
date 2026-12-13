@@ -1,0 +1,95 @@
+<odoo>
+    <record id="order_form" model="ir.ui.view">
+        <field name="name">account.payment.order.isecure</field>
+        <field name="model">account.payment.order</field>
+        <field name="inherit_id" ref="account_payment_order.account_payment_order_form"/>
+        <field name="arch" type="xml">
+            <button name="open2generated" position="before">
+                <field name="isecure_ids" invisible="1" groups="account.group_account_manager"/>
+                <button name="action_isecure_prepare" type="object" string="Prepare for ISECure" groups="account.group_account_manager" invisible="state != 'open' or payment_type != 'outbound'" class="btn-primary"/>
+                <button name="action_isecure_prepare" type="object" string="View bank submission" groups="account.group_account_manager" invisible="not isecure_ids"/>
+            </button>
+            <button name="generated2uploaded" position="attributes">
+                <attribute name="invisible">state != 'generated' or isecure_bound</attribute>
+            </button>
+            <button name="action_cancel" position="attributes">
+                <attribute name="invisible">state not in ['draft','open','generated'] or isecure_bound</attribute>
+            </button>
+            <button name="action_uploaded_cancel" position="attributes">
+                <attribute name="invisible">state != 'uploaded' or isecure_bound</attribute>
+            </button>
+            <button name="cancel2draft" position="attributes">
+                <attribute name="invisible">state != 'cancel' or isecure_bound</attribute>
+            </button>
+            <field name="state" position="before">
+                <field name="isecure_bound" invisible="1"/>
+            </field>
+        </field>
+    </record>
+    <record id="file_list" model="ir.ui.view">
+        <field name="name">isecure.payment.list</field>
+        <field name="model">isecure.payment</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="order_id"/><field name="company_id" groups="base.group_multi_company"/>
+                <field name="bank"/><field name="count"/><field name="amount"/>
+                <field name="state" widget="badge" decoration-success="state == 'completed'" decoration-danger="state in ['unknown','rejected','review','blocked']" decoration-info="state in ['draft','queued','pending','sent']"/>
+                <field name="next_step"/><field name="attempted_at" string="Upload attempt"/>
+            </list>
+        </field>
+    </record>
+    <record id="file_form" model="ir.ui.view">
+        <field name="name">isecure.payment.form</field>
+        <field name="model">isecure.payment</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0" duplicate="0">
+                <header>
+                    <button name="action_sign" type="object" string="Approve signed file" class="btn-primary" groups="isecure_bank_payment.group_approver" invisible="state != 'draft'"/>
+                    <button name="action_feedback" type="object" string="Check bank reports" invisible="not attempted_at"/>
+                    <button name="action_post" type="object" string="Post and reconcile" class="btn-primary" invisible="state != 'completed' or order_state != 'generated'" confirm="Have you verified execution against the bank? This posts the payments and reconciles the source invoices."/>
+                    <button name="action_cancel" type="object" string="Cancel before sending" invisible="state not in ['draft','queued','blocked']" confirm="Cancel this file and the payment order? Create a new order for corrections."/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,queued,sent,completed"/>
+                </header>
+                <sheet>
+                    <field name="order_state" invisible="1"/>
+                    <div class="alert alert-info" role="alert" invisible="state != 'draft'">Download the XML and verify each recipient. Sign the unchanged file outside Odoo. Approval queues an upload and enables automatic report collection for this connection.</div>
+                    <div class="alert alert-warning" role="alert" invisible="not note or state in ['sent','pending','completed']"><field name="note"/></div>
+                    <div class="alert alert-info" role="alert" invisible="state not in ['sent','pending']"><field name="note"/></div>
+                    <div class="alert alert-success" role="alert" invisible="state != 'completed'">Execution reported by the bank. <span invisible="order_state == 'uploaded'">Verify the journal before posting.</span><span invisible="order_state != 'uploaded'">Payments posted in Odoo.</span></div>
+                    <div class="alert alert-info" role="alert" invisible="state != 'queued'">Waiting for the scheduled upload. Refresh to see the result.</div>
+                    <h2><field name="order_id"/></h2>
+                    <group>
+                        <group string="Debit account"><field name="company_id"/><field name="bank"/><field name="iban"/><field name="connection_id"/></group>
+                        <group string="Payment file"><field name="count"/><field name="amount"/><field name="file_name" invisible="1"/><field name="payload" filename="file_name" widget="binary" string="Download XML"/><field name="message"/></group>
+                    </group>
+                    <separator string="Execution date · amount · beneficiary · IBAN · end-to-end ID"/>
+                    <field name="preview" nolabel="1" class="font-monospace"/>
+                    <group string="Approval"><field name="digest"/><field name="approved_by"/><field name="approved_at"/><field name="attempted_at"/></group>
+                    <group string="Bank reports" invisible="not attempted_at"><field name="response_code"/><field name="receipt" widget="binary" invisible="not receipt"/><field name="last_check"/></group>
+                    <field name="reports" nolabel="1">
+                        <list create="0" delete="0"><field name="create_date"/><field name="reference"/><field name="detail"/><field name="original" widget="binary"/></list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="approval_form" model="ir.ui.view">
+        <field name="name">isecure.payment.approval.form</field>
+        <field name="model">isecure.payment.approval</field>
+        <field name="arch" type="xml">
+            <form string="Approve payment upload">
+                <group><field name="payment_id" readonly="1" force_save="1"/><field name="bank" readonly="1"/><field name="amount" readonly="1"/><field name="digest" readonly="1"/></group>
+                <p>Paste detached ASCII-armored PGP signatures only. Never paste a private key. ISECure checks the registered bank policy before forwarding the file.</p>
+                <field name="signature" placeholder="-----BEGIN PGP SIGNATURE-----"/>
+                <footer><button string="Approve and queue upload" name="action_approve" type="object" class="btn-primary" confirm="Send the approved payment XML and signatures to ISECure for bank submission? This can transfer money."/><button special="cancel" string="Cancel"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="payments" model="ir.actions.act_window">
+        <field name="name">Payment submissions</field>
+        <field name="res_model">isecure.payment</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Choose Prepare for ISECure on a confirmed SEPA payment order.</p></field>
+    </record>
+    <menuitem id="menu_payments" parent="isecure_bank_statement.menu_isecure" action="payments" sequence="3"/>
+</odoo>

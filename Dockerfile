@@ -12,4 +12,11 @@ RUN set -eu; mkdir -p /opt/oca; \
     echo '873d5e02f0d30379604c23f93552e76dba261289c85d658c64b94e5fc5ce419a  /tmp/import.tar.gz' | sha256sum -c -; \
     tar -xzf /tmp/import.tar.gz --wildcards --strip-components=1 -C /opt/oca '*/account_statement_import_base/*' '*/account_statement_import_file/*' '*/account_statement_import_camt/*'; \
     rm /tmp/base.tar.gz /tmp/import.tar.gz
+RUN set -eu; python3 -c 'import unidecode'; \
+    curl -fsSL https://codeload.github.com/OCA/bank-payment/tar.gz/f289d7f6be1a94a607d1277b3b22fb549d14612d -o /tmp/payment.tar.gz; \
+    echo '2f75abd9deda914b19cef1eda70e8bc02952b2c40ef8d6b95039799a5bd0cb93  /tmp/payment.tar.gz' | sha256sum -c -; \
+    tar -xzf /tmp/payment.tar.gz --wildcards --strip-components=1 -C /opt/oca \
+        '*/account_payment_mode/*' '*/account_payment_order/*' \
+        '*/account_banking_pain_base/*' '*/account_banking_sepa_credit_transfer/*'; \
+    rm /tmp/payment.tar.gz
 USER odoo

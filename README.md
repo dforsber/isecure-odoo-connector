@@ -1,8 +1,13 @@
 # ISECure for Odoo 19 Community
 
-**TL;DR** — Download Finnish bank statements through the ISECure File Exchange API, review them in Odoo and approve each journal import. Reconciliation stays manual. The connector never sends payments.
+**TL;DR** — Import Finnish bank statements and optionally send signed SEPA payments through the ISECure File Exchange API.
 
-Supports one EUR statement per `camt.053.001.02` file. Tested with Bank Simulator. Live access is off by default. Verify OP and Nordea with your bank before live use.
+| Install | What it does |
+| --- | --- |
+| `isecure_bank_statement` | Review a EUR statement and import it into one bank journal. No outgoing payments. |
+| `isecure_bank_payment` | Add signed payment orders, bank feedback and manual posting. Requires the statement module. |
+
+Both add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
 
 ## Try it locally
 
@@ -10,17 +15,13 @@ Install Docker with Compose v2, Python 3 and OpenSSL. Run from the repository ro
 
 ```sh
 scripts/local test      # No ISECure account needed
+scripts/local init      # Start the demo with a synthetic Finnish IBAN
+scripts/local profile   # Enter dedicated simulator Data credentials
 ```
 
-For the interactive demo, use a Bank Simulator Data account and its test IBAN.
+Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated password file shown by init. Enable the simulator under **Invoicing → ISECure → Bank connections**.
 
-```sh
-scripts/local init      # Enter the test IBAN and start Odoo
-scripts/local profile   # Enter simulator Data credentials
-```
+- **Statements** — Check for statements, download queued files and review the Statement inbox before importing.
+- **Payments** — On a confirmed SEPA order choose **Prepare for ISECure**. Review the XML, sign externally and approve. Follow **Payment submissions**. A successful upload alone never posts payments.
 
-1. Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` using the password file shown by `init`.
-2. Go to **Invoicing → ISECure → Bank connections**. Open the simulator, enable **Allow access to ISECure** and save.
-3. Choose **Check for statements**, then **Download queued files**. Review each file in **Statement inbox** before importing.
-
-The add-on is free under AGPL-3.0-or-later. Live use requires a paid ISECure File Exchange subscription.
+See `PAYMENTS.md` for setup, signing, supported formats and recovery. Live uploads are off by default.

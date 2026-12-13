@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "Finnish Bank Statements",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "category": "Accounting/Accounting",
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """
@@ -9,7 +9,8 @@
     Simulator account. Enabling a connection authorizes transmission of the Data
     account email, encrypted login proof, tenant API key, session token, bank,
     file filters and references to ISECure. Statements return to this database.
-    No Odoo ledger data is uploaded. An accountant confirms every journal import.
+    An accountant confirms every journal import. Signed uploads require the separate
+    Finnish SEPA Payment Uploads add-on.
     """,
     "author": "ISECure Oy",
     "support": "support@isecure.fi",

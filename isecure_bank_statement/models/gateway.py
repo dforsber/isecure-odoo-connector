@@ -19,7 +19,7 @@ LIVE = "https://ws-api.isecure.fi/v2"
 CREDENTIALS = ("api_key", "company", "email", "name", "password", "phone")
 
 
-def client_for(connection):
+def read_profile(connection):
     alias = connection.profile
     require(PROFILE.fullmatch(alias), "Invalid server profile name.")
     try:
@@ -50,6 +50,12 @@ def client_for(connection):
         raise Hold(
             "Data profile unavailable. Ask the administrator to mount the matching profile."
         ) from None
+    return settings
+
+
+def client_for(connection, *, profile=None):
+    settings = read_profile(connection) if profile is None else profile
+    credentials = {k: settings["data"][k] for k in CREDENTIALS}
     require(
         version("isecure-client").split(".")[0] == "2",
         "Install a compatible ISECure Python SDK 2.x.",
@@ -79,8 +85,10 @@ def refusal(code):
 
 
 @contextmanager
-def session(connection):
-    client = client_for(connection)
+def session(connection, *, profile=None):
+    client = (
+        client_for(connection, profile=profile) if profile is not None else client_for(connection)
+    )
     try:
         client.ensure_data_session()
         yield client
@@ -109,8 +117,8 @@ def session(connection):
                 pass
 
 
-def references(client):
-    data = client.list_files(KIND, "ALL")["data"]
+def references(client, kind=KIND):
+    data = client.list_files(kind, "ALL")["data"]
     if data.get("ResponseCode") != "00":
         raise refusal(data.get("ResponseCode"))
     files = data.get("FileDescriptors")
@@ -118,7 +126,7 @@ def references(client):
     refs = []
     for item in files:
         require(
-            isinstance(item, dict) and item.get("FileType") == KIND,
+            isinstance(item, dict) and item.get("FileType") == kind,
             "Unexpected file type in listing. Check the bank file profile.",
         )
         ref = item.get("FileReference")
