@@ -1,0 +1,46 @@
+#!/bin/sh
+# Local Community development only. No port other than loopback HTTP is exposed.
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p .local/secrets
+if [ ! -e .env ]; then
+    printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
+fi
+addons=/mnt/extra-addons,/opt/oca
+shell() {
+    docker compose run --rm -T -e LOCAL_ADMIN_PASSWORD -e SIMULATOR_IBAN odoo odoo shell \
+        -d isecure_demo --no-http --addons-path="$addons" --log-level=error
+}
+case "${1:-}" in
+    init)
+        if [ ! -s .local/setup.log ] && [ -z "${SIMULATOR_IBAN:-}" ]; then
+            printf 'IBAN from your synthetic Bank Simulator fixture: '
+            read -r SIMULATOR_IBAN
+        fi
+        export SIMULATOR_IBAN
+        docker compose build odoo
+        docker compose stop odoo
+        docker compose run --rm -T odoo odoo -d isecure_demo --no-http --addons-path="$addons" \
+            -i isecure_bank_statement,l10n_fi -u isecure_bank_statement --stop-after-init --without-demo
+        if [ ! -f .local/admin-password ]; then
+            openssl rand -hex 18 > .local/admin-password
+        fi
+        LOCAL_ADMIN_PASSWORD=$(cat .local/admin-password)
+        export LOCAL_ADMIN_PASSWORD
+        shell <scripts/setup_demo.py > .local/setup.log
+        grep -q '^BINDING=' .local/setup.log
+        docker compose up -d odoo
+        printf 'Odoo at http://127.0.0.1:%s/odoo (login admin, password stored in %s/.local/admin-password)\n' "${ODOO_PORT:-18069}" "$PWD"
+        ;;
+    test)
+        docker compose run --rm -T odoo odoo -d isecure_test --addons-path="$addons" \
+            -i isecure_bank_statement -u isecure_bank_statement --stop-after-init --without-demo \
+            --test-tags /isecure_bank_statement
+        ;;
+    profile) python3 scripts/profile.py ;;
+    smoke) shell < scripts/smoke.py ;;
+    start) docker compose up -d odoo ;;
+    stop) docker compose down ;;
+    *) echo "Usage: $0 init|test|profile|smoke|start|stop" >&2; exit 2 ;;
+esac

@@ -1,0 +1,27 @@
+<section class="oe_container">
+  <div class="oe_row oe_spaced">
+    <h2 class="oe_slogan">Finnish bank statements in Odoo</h2>
+    <p class="oe_mt32">Collect EUR statements through the ISECure File Exchange API. Review the
+    account, booking dates, bank references and balances before adding transactions to your bank
+    journal. Reconciliation stays with your accounting team.</p>
+    <h3>From delivery to journal</h3>
+    <ol>
+      <li>Connect one authorized profile to one company and bank journal.</li>
+      <li>Collect statements manually or schedule collection for later review.</li>
+      <li>Compare the original and the preview. Confirm the journal import once.</li>
+    </ol>
+    <p>A repeated delivery creates no additional bookings. Changed files, account mismatches
+    and inconsistent balances require attention. A statement without bookings preserves the
+    opening and closing balances without creating artificial transactions.</p>
+    <h3>Requirements and scope</h3>
+    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.x and a separately
+    provisioned paid ISECure File Exchange service or Bank Simulator access. The add-on itself is
+    free. Supports a single EUR statement per camt.053.001.02 file with individual booked
+    entries. Tested with Bank Simulator. Qualify your bank profile before live use.</p>
+    <h3>Data shared with ISECure</h3>
+    <p>Enabling the connection authorizes the Data account email, encrypted login proof,
+    tenant API key, session token, selected bank, file filters and references to be sent
+    to ISECure. Downloading can mark a file read. Validated originals are stored in the
+    Odoo database. No Odoo ledger data is uploaded and no payments are initiated.</p>
+  </div>
+</section>

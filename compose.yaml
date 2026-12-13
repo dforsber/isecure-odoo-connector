@@ -1,0 +1,35 @@
+name: isecure-odoo19
+services:
+  db:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/local init first}
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  odoo:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PASSWORD: ${DB_PASSWORD}
+      HOST: db
+      USER: odoo
+      ISECURE_PROFILES: /run/isecure
+    command: ["odoo", "-d", "isecure_demo", "--db-filter=^isecure_demo$$", "--no-database-list", "--addons-path=/mnt/extra-addons,/opt/oca"]
+    ports:
+      - "127.0.0.1:${ODOO_PORT:-18069}:8069"
+    volumes:
+      - data:/var/lib/odoo
+      - ./isecure_bank_statement:/mnt/extra-addons/isecure_bank_statement:ro
+      - ./.local/secrets:/run/isecure:ro
+volumes:
+  pg:
+  data:

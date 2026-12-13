@@ -1,0 +1,14 @@
+name: Odoo Community
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install on a fresh PostgreSQL database and test
+        run: scripts/local test
+      - name: Upgrade and repeat
+        run: scripts/local test

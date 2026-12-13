@@ -1,0 +1,11 @@
+<odoo noupdate="1">
+    <record id="cron_poll" model="ir.cron">
+        <field name="name">ISECure · collect statements for review</field>
+        <field name="model_id" ref="model_isecure_bank_connection"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_poll()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

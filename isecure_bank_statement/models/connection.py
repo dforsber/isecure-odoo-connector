@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from stdnum import iban as iban_check
+
+from . import gateway
+from .camt import KIND, Hold
+
+BANKS = [
+    ("simulator", "Bank Simulator · gpgtest"),
+    ("osuuspankki", "OP · production"),
+    ("nordea", "Nordea · production"),
+]
+
+
+class Connection(models.Model):
+    _name = "isecure.bank.connection"
+    _description = "ISECure bank connection"
+    _check_company_auto = True
+    _rec_name = "journal_id"
+
+    company_id = fields.Many2one(
+        "res.company", required=True, default=lambda self: self.env.company
+    )
+    journal_id = fields.Many2one(
+        "account.journal", required=True, ondelete="restrict", check_company=True
+    )
+    bank = fields.Selection(BANKS, default="simulator", required=True)
+    profile = fields.Char(
+        required=True, help="Name of the server-side profile. Never enter a credential here."
+    )
+    iban = fields.Char(readonly=True, required=True)
+    start_date = fields.Date(
+        required=True, help="First permitted booking date after switching importers."
+    )
+    enabled = fields.Boolean(string="Allow access to ISECure", default=False)
+    scheduled = fields.Boolean(string="Check automatically", default=False)
+    last_check = fields.Datetime(readonly=True, string="Last successful check")
+    last_result = fields.Char(readonly=True)
+    last_date = fields.Date(readonly=True, string="Latest statement")
+    file_ids = fields.One2many("isecure.bank.file", "connection_id", readonly=True)
+
+    _one_journal = models.Constraint(
+        "UNIQUE(journal_id)", "This journal already has an ISECure connection."
+    )
+    _one_account = models.Constraint(
+        "UNIQUE(company_id, iban)", "This account already has an ISECure connection."
+    )
+    _one_profile = models.Constraint(
+        "UNIQUE(profile)", "A profile can only belong to one connection."
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            journal = self.env["account.journal"].browse(vals["journal_id"])
+            journal.check_access("read")
+            vals["iban"] = journal.bank_account_id.sanitized_acc_number
+            if not vals["iban"]:
+                raise ValidationError(
+                    self.env._("Set the journal's bank account before connecting.")
+                )
+            vals.update(last_result=False, last_check=False, last_date=False)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if set(vals).intersection(
+            {"profile", "journal_id", "bank", "company_id", "iban", "start_date"}
+        ) or (not self.env.su and set(vals) - {"enabled", "scheduled"}):
+            raise AccessError(self.env._("Saved journal and profile bindings are immutable."))
+        return super().write(vals)
+
+    @api.constrains("company_id", "journal_id", "iban", "enabled", "scheduled", "profile")
+    def _validate_binding(self):
+        for conn in self:
+            journal = conn.journal_id
+            if not gateway.PROFILE.fullmatch(conn.profile):
+                raise ValidationError(
+                    self.env._("Use a server profile name with lowercase letters, digits, _ or -.")
+                )
+            if not iban_check.is_valid(conn.iban):
+                raise ValidationError(self.env._("Provide a valid IBAN on the bank journal."))
+            if (
+                journal.company_id != conn.company_id
+                or journal.type != "bank"
+                or journal.bank_account_id.sanitized_acc_number != conn.iban
+                or (journal.currency_id or conn.company_id.currency_id).name != "EUR"
+            ):
+                raise ValidationError(
+                    self.env._("Select a matching EUR bank journal belonging to this company.")
+                )
+
+    def _acquire(self):
+        self.ensure_one()
+        self.check_access("write")
+        if not self.try_lock_for_update():
+            raise UserError(self.env._("A sync or import is already running. Refresh in a moment."))
+        if not self.enabled:
+            raise UserError(
+                self.env._("Connection disabled. Review the disclosure before enabling it.")
+            )
+        self._validate_binding()
+
+    def _record(self, message, **values):
+        # Only connector-owned status fields. No user-provided dictionary is accepted via RPC.
+        self.sudo().write({"last_result": message, **values})
+
+    def action_check(self):
+        """Queue references only. The transaction finishes before a download can start."""
+        self._acquire()
+        self._collect(discover=True)
+
+    def _discover(self, client):
+        refs = gateway.references(client)
+        known = set(
+            self.env["isecure.bank.file"]
+            .search([("connection_id", "=", self.id), ("reference", "in", refs)])
+            .mapped("reference")
+        )
+        new = [{"connection_id": self.id, "reference": ref} for ref in refs if ref not in known]
+        if new:
+            self.env["isecure.bank.file"].with_context(
+                {}, allowed_company_ids=[self.company_id.id]
+            ).sudo().create(new)
+        self._record(
+            self.env._("%(new)s new, %(total)s available.", new=len(new), total=len(refs))
+            if refs
+            else self.env._(
+                "No statements available yet. Check again after the bank's next delivery."
+            ),
+            last_check=fields.Datetime.now(),
+        )
+
+    def _pending(self):
+        return self.env["isecure.bank.file"].search(
+            [("connection_id", "=", self.id), ("state", "=", "pending")],
+            order="checked_at asc nulls first, id",
+            limit=10,
+        )
+
+    def action_download(self):
+        self._acquire()
+        pending = self._pending()
+        if not pending:
+            self._record(self.env._("Nothing queued. Check for statements first."))
+            return
+        self._collect(files=pending)
+
+    def _collect(self, *, discover=False, files=None):
+        # At most one Data session per sync. Keep the queue fixed before discovery.
+        current = None
+        try:
+            with gateway.session(self) as client:
+                if discover:
+                    self._discover(client)
+                for delivery in files or ():
+                    current = delivery
+                    delivery._receive(client.download_file_bytes(KIND, delivery.reference))
+                    current = None
+        except Hold as exc:
+            self._record(str(exc))
+            if current:
+                current.sudo().write({"issue": str(exc), "checked_at": fields.Datetime.now()})
+            return
+        if files:
+            self._record(self.env._("%s checked. Review the files below.", len(files)))
+
+    @api.model
+    def _cron_poll(self):
+        # Fetch only previously committed references. A later run downloads new discoveries.
+        for conn in self.search([("enabled", "=", True), ("scheduled", "=", True)]):
+            if not conn.try_lock_for_update():
+                continue
+            conn = conn.with_company(conn.company_id)
+            try:
+                with self.env.cr.savepoint():
+                    conn._acquire()
+                    conn._collect(discover=True, files=conn._pending())
+            except UserError:
+                conn._record(
+                    self.env._("Scheduled check stopped. Verify the journal and company binding.")
+                )
+            if self.env.context.get("cron_id") and not self.env["ir.cron"]._commit_progress(1):
+                break

@@ -1,0 +1,17 @@
+.local/
+.env
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.pytest_cache/
+# Historical local design notes — excluded from the distributable add-on.
+README-2025.md
+NOTES.md
+implementation_doc.md
+*.pem
+*.key
+*.asc
+*.p12
+*.log
+*.dump
