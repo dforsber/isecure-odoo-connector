@@ -99,9 +99,11 @@ def evaluate(report, payload):
             key = _text(tx, "OrgnlEndToEndId")
             instr = _text(tx, "OrgnlInstrId", False)
             payment = transactions.pop(key, None)
+            # Some reports echo EndToEndId when the order omitted InstrId.
+            # An explicit instruction ID always takes precedence.
             require(
                 payment is not None
-                and (not instr or instr == payment.findtext("PmtId/InstrId", namespaces=P)),
+                and (not instr or instr == payment.findtext("PmtId/InstrId", key, P)),
                 "Bank feedback references an unexpected payment.",
             )
             path = "OrgnlTxRef/Amt/InstdAmt"

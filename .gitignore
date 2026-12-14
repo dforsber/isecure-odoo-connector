@@ -15,3 +15,4 @@ implementation_doc.md
 *.p12
 *.log
 *.dump
+isecure_client-*.whl

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import base64
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
+from xml.sax.saxutils import escape
 
+from lxml import etree
 from odoo import Command, fields
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.isecure_bank_statement.models import gateway
@@ -11,7 +15,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 from stdnum import iban
 
-from ..models import feedback, sepa
+from ..models import feedback, processing, sepa
 
 
 def synthetic(n):
@@ -105,6 +109,52 @@ def make_order(env, mode, target, amount=23.45):
 
 
 @tagged("post_install", "-at_install")
+class TestProcessingSession(AccountTestInvoicingCommon):
+    def test_simulator_requires_explicit_isolated_identity(self):
+        import os
+        import isecure_client
+
+        if not hasattr(isecure_client, "ProcessingClient"):
+            self.skipTest("Processing requires SDK 2.1")
+        conn = SimpleNamespace(bank="simulator")
+        profile = {
+            "data": {"api_key": "test"},
+            "synthetic_processing": {"api_key": "prod", "id_token": "synthetic"},
+        }
+        with (
+            patch.object(isecure_client, "ProcessingClient") as factory,
+            patch.dict(os.environ, {"ISECURE_ENABLE_SYNTHETIC_PROCESSING": "no"}),
+        ):
+            with self.assertRaises(Hold), processing.session(conn, profile):
+                self.fail("disabled")
+            os.environ["ISECURE_ENABLE_SYNTHETIC_PROCESSING"] = "yes"
+            with (
+                self.assertRaises(Hold),
+                processing.session(conn, dict(profile, data={"api_key": "prod"})),
+            ):
+                self.fail("cross environment")
+            factory.assert_not_called()
+            with processing.session(conn, profile) as client:
+                self.assertIs(client, factory.return_value)
+            factory.assert_called_once_with(api_key="prod", id_token="synthetic")
+
+    def test_live_session_uses_data_channel_only(self):
+        import isecure_client
+
+        if not hasattr(isecure_client, "ProcessingClient"):
+            self.skipTest("Processing requires SDK 2.1")
+        conn = SimpleNamespace(bank="nordea")
+        with patch.object(gateway, "session") as login:
+            channel = login.return_value.__enter__.return_value
+            with processing.session(conn, {}) as client:
+                self.assertIs(client, channel.processing.return_value)
+            channel.processing.side_effect = isecure_client.ProcessingError("session", 403)
+            with self.assertRaises(Hold), processing.session(conn, {}, channel):
+                self.fail("denied")
+            login.assert_called_once_with(conn, profile={})
+
+
+@tagged("post_install", "-at_install")
 class TestPayment(AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
@@ -115,8 +165,52 @@ class TestPayment(AccountTestInvoicingCommon):
 
     def setUp(self):
         super().setUp()
-        self.startPatcher(patch.object(gateway, "read_profile", return_value={}))
+        self.selected = {"profile_id": str(uuid4()), "profile_revision": "1"}
+        self.settings = {"processing": {"unstructured": self.selected}}
+        self.startPatcher(patch.object(gateway, "read_profile", return_value=self.settings))
+        self.api = self.startPatcher(
+            patch.object(processing, "session")
+        ).return_value.__enter__.return_value
+        self.api.get_profile.return_value = {
+            "state": "active",
+            "bank_profile_id": "op-c2b-v9-finland-sepa-unstructured",
+            "payment_export_profile_id": self.selected["profile_id"],
+            "profile_revision": "1",
+            "debtor_account_currency": "EUR",
+            "debtor_account_identifier": self.conn.iban,
+            "debtor_agent_bic": "OKOYFIHH",
+        }
+        self.api.prepare_file.side_effect = self.export
         self.order = make_order(self.env, self.mode, self.target)
+
+    def export(self, profile, order, *, idempotency_key):
+        # Independent service fixture. No OCA renderer or production credentials.
+        (transfer,) = order["transfers"]
+        amount = transfer["money"]["amount"]
+        message = escape(transfer["remittance"]["text_lines"][0])
+        body = f"""<Document xmlns="{sepa.P[""]}"><CstmrCdtTrfInitn>
+        <GrpHdr><MsgId>{idempotency_key}</MsgId><CreDtTm>2026-01-01T10:00:00Z</CreDtTm>
+        <NbOfTxs>1</NbOfTxs><CtrlSum>{amount}</CtrlSum><InitgPty><Nm>Example</Nm></InitgPty></GrpHdr>
+        <PmtInf><PmtInfId>PMT-1</PmtInfId><PmtMtd>TRF</PmtMtd><NbOfTxs>1</NbOfTxs>
+        <CtrlSum>{amount}</CtrlSum><PmtTpInf><SvcLvl><Cd>SEPA</Cd></SvcLvl></PmtTpInf>
+        <ReqdExctnDt><Dt>{order["requested_execution_date"]}</Dt></ReqdExctnDt>
+        <Dbtr><Nm>Example</Nm></Dbtr><DbtrAcct><Id><IBAN>{self.conn.iban}</IBAN></Id></DbtrAcct>
+        <DbtrAgt><FinInstnId><BICFI>OKOYFIHH</BICFI></FinInstnId></DbtrAgt><ChrgBr>SLEV</ChrgBr>
+        <CdtTrfTxInf><PmtId><EndToEndId>{transfer["external_id"]}</EndToEndId></PmtId>
+        <Amt><InstdAmt Ccy="EUR">{amount}</InstdAmt></Amt>
+        <CdtrAgt><FinInstnId><BICFI>OKOYFIHH</BICFI></FinInstnId></CdtrAgt>
+        <Cdtr><Nm>Test Supplier</Nm></Cdtr><CdtrAcct><Id><IBAN>{self.target.sanitized_acc_number}</IBAN></Id></CdtrAcct>
+        <RmtInf><Ustrd>{message}</Ustrd></RmtInf></CdtTrfTxInf></PmtInf></CstmrCdtTrfInitn></Document>""".encode()
+        self.original = body
+        return SimpleNamespace(
+            content=body,
+            artifact_id=str(uuid4()),
+            digest="sha256:" + sepa.digest(body),
+            order_id=str(uuid4()),
+            order_revision_id=str(uuid4()),
+            profile_id=profile["payment_export_profile_id"],
+            profile_revision=profile["profile_revision"],
+        )
 
     def prepare(self):
         action = self.order.action_isecure_prepare()
@@ -125,6 +219,9 @@ class TestPayment(AccountTestInvoicingCommon):
     def test_generate_and_freeze(self):
         file = self.prepare()
         self.assertEqual(self.prepare(), file)
+        self.assertEqual(file.processing_profile_id, self.selected["profile_id"])
+        self.assertEqual(base64.b64decode(file.payload), self.original)
+        self.api.prepare_file.assert_called_once()
         self.assertEqual(file.count, 1)
         self.assertEqual(file.amount, 23.45)
         self.assertIn(self.target.sanitized_acc_number, file.preview)
@@ -140,15 +237,17 @@ class TestPayment(AccountTestInvoicingCommon):
         self.assertEqual(self.order.payment_ids.state, "draft")
 
     def report(self, file, status="ACCP", tx="ACSC", amount="23.45", batch=None):
-        payment = self.order.payment_ids
-        return f"""<Document xmlns="{sepa.S['']}"><CstmrPmtStsRpt>
+        key = etree.fromstring(base64.b64decode(file.payload)).findtext(
+            ".//EndToEndId", namespaces=sepa.P
+        )
+        return f"""<Document xmlns="{sepa.S[""]}"><CstmrPmtStsRpt>
         <GrpHdr><MsgId>REPORT</MsgId></GrpHdr>
         <OrgnlGrpInfAndSts><OrgnlMsgId>{file.message}</OrgnlMsgId>
         <OrgnlMsgNmId>{sepa.PAIN}</OrgnlMsgNmId><OrgnlNbOfTxs>1</OrgnlNbOfTxs>
         <GrpSts>{status}</GrpSts></OrgnlGrpInfAndSts>
-        <OrgnlPmtInfAndSts><OrgnlPmtInfId>{batch or file.message[:28]+"-1"}</OrgnlPmtInfId>
-        <PmtInfSts>{status}</PmtInfSts><TxInfAndSts><OrgnlInstrId>{payment.id}</OrgnlInstrId>
-        <OrgnlEndToEndId>{payment.id}</OrgnlEndToEndId><TxSts>{tx}</TxSts>
+        <OrgnlPmtInfAndSts><OrgnlPmtInfId>{batch or "PMT-1"}</OrgnlPmtInfId>
+        <PmtInfSts>{status}</PmtInfSts><TxInfAndSts>
+        <OrgnlEndToEndId>{key}</OrgnlEndToEndId><TxSts>{tx}</TxSts>
         <OrgnlTxRef><Amt><InstdAmt Ccy="EUR">{amount}</InstdAmt></Amt></OrgnlTxRef>
         </TxInfAndSts></OrgnlPmtInfAndSts></CstmrPmtStsRpt></Document>""".encode()
 
@@ -169,6 +268,30 @@ class TestPayment(AccountTestInvoicingCommon):
         self.assertEqual(item.state, "review")
         with self.assertRaises(UserError):
             item.action_post()
+
+    def test_feedback_echoed_instruction_only_when_original_omitted(self):
+        item = self.attempted()
+        payload = base64.b64decode(item.payload)
+        report = self.report(item)
+        key = etree.fromstring(payload).findtext(".//EndToEndId", namespaces=sepa.P).encode()
+
+        def with_instruction(value):
+            return feedback.parse(
+                report.replace(
+                    b"<OrgnlEndToEndId>",
+                    b"<OrgnlInstrId>" + value + b"</OrgnlInstrId><OrgnlEndToEndId>",
+                )
+            )[1]
+
+        with self.assertRaises(Hold):
+            feedback.evaluate(with_instruction(b"unrelated"), payload)
+        explicit = payload.replace(b"<EndToEndId>", b"<InstrId>different</InstrId><EndToEndId>")
+        with self.assertRaises(Hold):
+            feedback.evaluate(with_instruction(key), explicit)
+        self.assertEqual(
+            feedback.evaluate(with_instruction(b"different"), explicit)[0], "completed"
+        )
+        self.assertEqual(feedback.evaluate(with_instruction(key), payload)[0], "completed")
 
     def test_wrong_report_amount_blocks_completion(self):
         item = self.attempted()
@@ -233,7 +356,7 @@ class TestPayment(AccountTestInvoicingCommon):
         with self.assertRaises(UserError):
             self.prepare()
         self.target.allow_out_payment = True
-        self.mode.payment_method_id.pain_version = "pain.001.001.03"
+        self.target.partner_id.street = False
         with self.assertRaises(UserError):
             self.prepare()
         self.assertEqual(self.order.state, "open")
@@ -287,26 +410,18 @@ class TestPayment(AccountTestInvoicingCommon):
                 sepa.route("osuuspankki", {})
         with patch.dict(
             os.environ,
-            {"ISECURE_ENABLE_PAYMENT_UPLOADS": "yes", "ISECURE_ENABLE_PRODUCTION": "yes"},
+            {
+                "ISECURE_ENABLE_PAYMENT_UPLOADS": "yes",
+                "ISECURE_ENABLE_PRODUCTION": "yes",
+            },
         ):
-            for bank, agreement, customer in (
-                ("unknown", "1" * 9, "1"),
-                ("nordea", "1" * 7, "1"),
-                ("nordea", "1" * 8, "1" * 14),
-                ("osuuspankki", "1" * 8, ""),
-            ):
-                with self.assertRaises(Hold):
-                    sepa.route(
-                        bank,
-                        {
-                            "payments": {
-                                "agreement": agreement,
-                                "customer": customer,
-                                "upload": sepa.PAIN,
-                                "feedback": sepa.STATUS,
-                            }
-                        },
-                    )
+            route = {"payments": {"upload": sepa.PAIN, "feedback": sepa.STATUS}}
+            for bank in ("osuuspankki", "nordea"):
+                self.assertEqual(sepa.route(bank, route), route["payments"])
+            with self.assertRaises(Hold):
+                sepa.route("unknown", route)
+            with self.assertRaises(Hold):
+                sepa.route("nordea", {})
 
     def test_day_uses_finland_midnight(self):
         from ..models.order import banking_day
@@ -335,7 +450,9 @@ class TestPayment(AccountTestInvoicingCommon):
         file = self.prepare()
         key = pgpy.PGPKey.new(PubKeyAlgorithm.RSAEncryptOrSign, 2048)
         key.add_uid(
-            pgpy.PGPUID.new("Ephemeral Test"), usage={KeyFlags.Sign}, hashes=[HashAlgorithm.SHA256]
+            pgpy.PGPUID.new("Ephemeral Test"),
+            usage={KeyFlags.Sign},
+            hashes=[HashAlgorithm.SHA256],
         )
         sig = isecure_client.create_pgp_signature(base64.b64decode(file.payload), str(key))
         with self.assertRaises(Hold):
@@ -376,7 +493,7 @@ class TestPayment(AccountTestInvoicingCommon):
         item = self.attempted()
         import re
 
-        missing = re.sub(b"<TxInfAndSts>.*?</TxInfAndSts>", b"", self.report(item), flags=re.S)
+        missing = re.sub(b"<TxInfAndSts>.*?</TxInfAndSts>", b"", self.report(item), flags=re.DOTALL)
         item.sudo()._apply(self.conn, "missing", missing)
         self.assertEqual(item.state, "pending")
         invalid = self.report(item).replace(b"<OrgnlNbOfTxs>1", b"<OrgnlNbOfTxs>2")
@@ -386,8 +503,9 @@ class TestPayment(AccountTestInvoicingCommon):
     def test_inline_feedback_and_idempotent_collection(self):
         item = self.prepare().sudo()
         item.write({"state": "queued", "approved_by": self.env.uid, "signatures": "test"})
-        with patch.object(gateway, "client_for") as make, patch.object(
-            sepa, "signatures", return_value=["detached"]
+        with (
+            patch.object(gateway, "client_for") as make,
+            patch.object(sepa, "signatures", return_value=["detached"]),
         ):
             client = make.return_value
             data = self.report(item)
@@ -414,48 +532,100 @@ class TestPayment(AccountTestInvoicingCommon):
             self.assertEqual(client.upload_file_bytes.call_count, 1)
             self.assertEqual(item.state, "completed")
 
-    def test_final_xml_op_and_nordea(self):
-        from types import SimpleNamespace
+    def test_legacy_requires_new_preparation_before_upload(self):
+        item = self.prepare()
+        item.sudo().source_digest = False
+        with self.assertRaisesRegex(UserError, "legacy"):
+            item._validate_order()
 
-        from lxml import etree
+    def test_oca_xml_version_independent(self):
+        self.mode.payment_method_id.pain_version = "pain.001.001.03"
+        item = self.prepare()
+        self.assertIn(b"pain.001.001.09", base64.b64decode(item.payload))
 
-        for bank, bic in (("osuuspankki", "OKOYFIHH"), ("nordea", "NDEAFIHH")):
-            conn = SimpleNamespace(
-                company_id=self.conn.company_id,
-                journal_id=self.conn.journal_id,
-                bank=bank,
-                iban=self.conn.iban,
-            )
-            self.conn.journal_id.bank_account_id.bank_id.bic = bic
-            config = {"agreement": "1" * 10, "customer": "2" * 10}
-            xml, _, _ = sepa.render(
-                self.order, conn, config, "a" * 32, "2026-01-01T09:00:00+00:00", fields.Date.today()
-            )
-            tree = etree.fromstring(xml)
-            self.assertEqual(
-                tree.findtext(".//Dbtr/Id/OrgId/Othr/Id", namespaces=sepa.P), config["agreement"]
-            )
-            self.assertEqual(
-                tree.findtext(".//Dbtr/Id/OrgId/Othr/SchmeNm/Cd", namespaces=sepa.P), "BANK"
-            )
-            if bank == "nordea":
-                self.assertEqual(
-                    tree.findtext(".//InitgPty/Id/OrgId/Othr/SchmeNm/Cd", namespaces=sepa.P), "CUST"
-                )
-                self.assertEqual(
-                    tree.findtext(".//InitgPty/Id/OrgId/Othr/Id", namespaces=sepa.P),
-                    config["customer"],
-                )
-            self.conn.journal_id.bank_account_id.bank_id.bic = "DABAFIHH"
-            with self.assertRaises(Hold):
-                sepa.render(
-                    self.order,
-                    conn,
-                    config,
-                    "b" * 32,
-                    "2026-01-01T09:00:00+00:00",
-                    fields.Date.today(),
-                )
+    def test_profile_and_account_binding(self):
+        remote = self.api.get_profile.return_value
+        for change in (
+            {"state": "revoked"},
+            {"profile_revision": "2"},
+            {"debtor_account_currency": "USD"},
+            {"debtor_account_identifier": self.target.sanitized_acc_number},
+            {"debtor_agent_bic": "NDEAFIHH"},
+            {"bank_profile_id": "unknown"},
+        ):
+            with patch.dict(remote, change), self.assertRaises(UserError):
+                self.prepare()
+        self.api.prepare_file.assert_not_called()
+        item = self.prepare()
+        self.selected["profile_revision"] = "2"
+        with self.assertRaises(UserError):
+            item._validate_order()
+        self.api.prepare_file.assert_called_once()
+
+    def test_production_profile_rechecked_without_generating_again(self):
+        from unittest.mock import Mock
+
+        conn = SimpleNamespace(
+            company_id=self.conn.company_id,
+            journal_id=self.conn.journal_id,
+            bank="osuuspankki",
+            iban=self.conn.iban,
+        )
+        item = SimpleNamespace(
+            connection_id=conn,
+            order_id=self.order,
+            processing_profile_id=self.selected["profile_id"],
+            processing_profile_revision="1",
+        )
+        channel = Mock()
+        channel.processing.return_value = self.api
+        processing.check_before_upload(item, channel, self.settings, fields.Date.today())
+        self.api.get_profile.return_value["state"] = "revoked"
+        with self.assertRaises(Hold):
+            processing.check_before_upload(item, channel, self.settings, fields.Date.today())
+        self.api.prepare_file.assert_not_called()
+
+    def test_artifact_mismatch(self):
+        for before, after in (
+            (b"Test Supplier", b"Wrong Supplier"),
+            (b"Synthetic invoice", b"Different"),
+            (b"23.45", b"23.46"),
+            (b"E2E-", b"BAD-"),
+            (b"EUR", b"USD"),
+        ):
+
+            def altered(*args, before=before, after=after, **kwargs):
+                good = self.export(*args, **kwargs)
+                bad = good.content.replace(before, after)
+                good.content = bad
+                good.digest = "sha256:" + sepa.digest(bad)
+                return good
+
+            self.api.prepare_file.side_effect = altered
+            with self.assertRaises(UserError):
+                self.prepare()
+        self.assertFalse(self.order.isecure_ids)
+
+    def test_processing_failure_reuses_same_key(self):
+        self.api.prepare_file.side_effect = Hold("Processing request timed out")
+        with self.assertRaises(UserError):
+            self.prepare()
+        self.assertEqual(self.order.state, "open")
+        self.api.prepare_file.side_effect = self.export
+        self.prepare()
+        first, second = self.api.prepare_file.call_args_list
+        self.assertEqual(first, second)
+
+    def test_structured_reference_requires_its_own_profile(self):
+        self.order.payment_line_ids.write(
+            {"communication_type": "structured", "communication": "RF18 5390 0754 7034"}
+        )
+        kind, body = processing.source(self.order, self.conn, fields.Date.today())
+        self.assertEqual(kind, "creditor-reference")
+        self.assertEqual(body["transfers"][0]["remittance"]["reference"], "RF18539007547034")
+        with self.assertRaises(UserError):
+            self.prepare()
+        self.api.get_profile.assert_not_called()
 
     def test_receipt_is_not_an_execution_report(self):
         item = self.attempted().sudo()
@@ -517,7 +687,10 @@ class TestPayment(AccountTestInvoicingCommon):
         action = invoice.create_account_payment_line()
         self.order = self.env["account.payment.order"].browse(action["res_id"])
         self.order.write(
-            {"date_prefered": "fixed", "date_scheduled": fields.Date.today() + timedelta(days=2)}
+            {
+                "date_prefered": "fixed",
+                "date_scheduled": fields.Date.today() + timedelta(days=2),
+            }
         )
         self.order.draft2open()
         item = self.attempted()
@@ -528,3 +701,127 @@ class TestPayment(AccountTestInvoicingCommon):
         self.assertEqual(self.order.state, "uploaded")
         self.assertIn(invoice.payment_state, ("in_payment", "paid"))
         self.assertIn("Match the bank statement", item.next_step)
+
+    def test_browser_signing_configuration(self):
+        from ..models.signing import policy
+
+        good = {"users": {"2": "A" * 40, "3": "B" * 40}, "count": 2, "required": ["2"]}
+        self.assertIsNone(policy({}))
+        self.assertEqual(policy({"signing": good}), good)
+        for override in [
+            {"count": True},
+            {"count": 0},
+            {"count": 3},
+            {"required": ["4"]},
+            {"users": {"2": "A" * 40, "3": "A" * 40}},
+            {"required": ["3", "3"]},
+            {"users": {"2": "A" * 8}},
+            {"extra": False},
+        ]:
+            with self.assertRaises(UserError):
+                policy({"signing": good | override})
+
+    def test_two_signers_and_required_key(self):
+        import pgpy
+        from odoo.tests import new_test_user
+        from pgpy.constants import HashAlgorithm, KeyFlags, PubKeyAlgorithm
+
+        other = new_test_user(
+            self.env,
+            login="second-synthetic-signer",
+            groups="account.group_account_manager,account_payment_order.group_account_payment,isecure_bank_payment.group_approver",
+        )
+        keys = []
+        for n in range(2):
+            key = pgpy.PGPKey.new(PubKeyAlgorithm.RSAEncryptOrSign, 3072)
+            key.add_uid(
+                pgpy.PGPUID.new("Ephemeral"),
+                usage={KeyFlags.Sign},
+                hashes=[HashAlgorithm.SHA256],
+            )
+            keys.append(key)
+        uid, second = str(self.env.uid), str(other.id)
+        rule = {
+            "users": {uid: str(keys[0].fingerprint), second: str(keys[1].fingerprint)},
+            "count": 1,
+            "required": [second],
+        }
+        with patch.object(gateway, "read_profile", return_value=self.settings | {"signing": rule}):
+            item = self.prepare()
+            data = base64.b64decode(item.signing_review()["xml"])
+
+            def approve(actor, k, payload=data):
+                actor.sign_payment(item.digest, str(k.sign(payload)), str(k.pubkey))
+
+            with self.assertRaises(UserError):
+                item._approve(str(keys[0].sign(data)))
+            with self.assertRaises(UserError):
+                approve(item, keys[0], data + b"x")
+            with self.assertRaises(UserError):
+                approve(item, keys[1])
+            with self.assertRaises(UserError):
+                item.sign_payment("stale", "", "")
+            self.assertFalse(item.signing_log)
+            approve(item, keys[0])
+            self.assertEqual(item.state, "draft")
+            with self.assertRaises(UserError):
+                approve(item, keys[0])
+            with patch.object(gateway, "read_profile", return_value={}):
+                with self.assertRaises(UserError):
+                    item._approve(str(keys[0].sign(data)))
+            approve(item.with_user(other), keys[1])
+            self.assertEqual(item.state, "queued")
+            self.assertEqual(len(item.signing_log), 2)
+            self.assertEqual(len(sepa.signatures(item.sudo().signatures)), 2)
+            item.with_user(other)._check_approval()
+            with self.assertRaises(UserError):
+                approve(item, keys[0])
+            other.sudo().active = False
+            self.assertFalse(item.sudo()._claim())
+            self.assertEqual(item.state, "blocked")
+
+    def test_signing_policy_rotation(self):
+        uid = str(self.env.uid)
+        policy = {"users": {uid: "A" * 40}, "count": 1, "required": [uid]}
+        with patch.object(
+            gateway, "read_profile", return_value=self.settings | {"signing": policy}
+        ):
+            item = self.prepare()
+            self.assertTrue(item.browser_signing)
+            self.assertEqual(item.signing_review()["fingerprint"], "A" * 40)
+        changed = dict(policy, users={uid: "B" * 40})
+        with patch.object(
+            gateway, "read_profile", return_value=self.settings | {"signing": changed}
+        ):
+            with self.assertRaises(UserError):
+                item.signing_review()
+            with self.assertRaises(UserError):
+                item.sign_payment(item.digest, "fake", "fake")
+            self.assertFalse(item.signing_log)
+            # Changing tomorrow's signer cannot block accounting for a past execution.
+            self.assertEqual(
+                item._validate_order(accounting=True)[1], base64.b64decode(item.payload)
+            )
+
+    def test_browser_signer_scope(self):
+        from odoo.tests import new_test_user
+
+        other = new_test_user(
+            self.env,
+            login="unassigned-synthetic-signer",
+            groups="account.group_account_manager,account_payment_order.group_account_payment,isecure_bank_payment.group_approver",
+        )
+        policy = {"users": {str(self.env.uid): "A" * 40}, "count": 1, "required": []}
+        with patch.object(
+            gateway, "read_profile", return_value=self.settings | {"signing": policy}
+        ):
+            item = self.prepare()
+            identity = item.signing_identity()
+            self.assertNotEqual(
+                identity["scope"], item.with_user(other).signing_identity()["scope"]
+            )
+            with self.assertRaises(AccessError):
+                item.with_user(other).signing_review()
+            with self.assertRaises(AccessError):
+                item.with_user(other).sign_payment(item.digest, "fake", "fake")
+            self.assertEqual(item.state, "draft")

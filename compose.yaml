@@ -23,6 +23,7 @@ services:
       HOST: db
       USER: odoo
       ISECURE_PROFILES: /run/isecure
+      ISECURE_ENABLE_SYNTHETIC_PROCESSING: ${ISECURE_ENABLE_SYNTHETIC_PROCESSING:-no}
     command: ["odoo", "-d", "isecure_demo", "--db-filter=^isecure_demo$$", "--no-database-list", "--addons-path=/mnt/extra-addons,/opt/oca"]
     ports:
       - "127.0.0.1:${ODOO_PORT:-18069}:8069"

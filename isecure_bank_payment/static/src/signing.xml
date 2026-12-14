@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+  <t t-name="isecure_bank_payment.Signing">
+    <div class="p-4 overflow-auto o_isecure_sign">
+      <p class="text-muted" t-if="identity"><t t-esc="identity.company"/> · <t t-esc="identity.name"/> · User <t t-esc="identity.uid"/></p>
+      <div t-if="state.error" role="alert" class="alert alert-danger" t-esc="state.error"/>
+      <div t-if="state.notice" role="status" class="alert alert-success" t-esc="state.notice"/>
+      <fieldset t-att-disabled="state.busy">
+        <t t-if="state.mode === 'list'">
+          <h4>Keys on this device</h4>
+          <p>Keep an encrypted backup in a secure location separate from this browser. Save the passphrase separately. Clearing browser data removes local keys.</p>
+          <div class="d-flex gap-2 mb-3">
+            <button type="button" class="btn btn-primary" t-on-click="() => this.change('generate')">Generate signing key</button>
+            <button type="button" class="btn btn-secondary" t-on-click="() => this.change('restore')">Restore or import</button>
+          </div>
+          <section class="border rounded p-3 mb-2" t-foreach="state.keys" t-as="key" t-key="key.fingerprint">
+            <strong class="font-monospace text-break" t-esc="key.fingerprint"/>
+            <p class="text-muted" t-if="key.expiry">Expires <t t-esc="key.expiry"/></p>
+            <p class="text-muted" t-else="">No expiry</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-outline-primary" t-on-click="() => this.download(key, false)">Export public key</button>
+              <button type="button" class="btn btn-secondary" t-on-click="() => this.download(key, true)">Back up encrypted key</button>
+              <button type="button" class="btn btn-link text-danger" t-on-click="() => this.change('remove', key)">Remove local copy</button>
+            </div>
+          </section>
+          <p t-if="state.keys.length" class="mt-3">Give only the public key to your ISECure administrator. Confirm the full fingerprint separately. Your administrator must register it for payment approval and assign it to your Odoo user.</p>
+        </t>
+        <t t-if="state.mode === 'sign'">
+          <h3><t t-esc="summary.total"/> EUR · <t t-esc="doc.order"/></h3>
+          <p><t t-esc="doc.bank"/> · <t t-esc="summary.debtor"/></p>
+          <div class="table-responsive">
+            <table class="table">
+              <thead><tr><th>Execution</th><th>Recipient and reference</th><th class="text-end">EUR</th></tr></thead>
+              <tbody>
+                <tr t-foreach="summary.rows" t-as="row" t-key="row.id">
+                  <td t-esc="row.date"/>
+                  <td><strong t-esc="row.name"/><br/><span class="font-monospace" t-esc="row.iban"/><br/><t t-esc="row.reference"/></td>
+                  <td class="text-end" t-esc="row.amount"/>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="white-space:pre-line" t-esc="doc.progress"/>
+          <p>Assigned key · <span class="font-monospace text-break" t-esc="doc.fingerprint"/></p>
+          <details class="mb-3"><summary>File SHA-256</summary><code class="text-break" t-esc="doc.digest"/></details>
+          <div t-if="doc.signed" class="alert alert-info">Your signature is already recorded.</div>
+          <button t-elif="!assigned" type="button" class="btn btn-primary" t-on-click="() => this.change('restore')">Restore assigned key</button>
+          <t t-else="">
+            <div t-if="doc.bank === 'simulator'" class="alert alert-info">Bank Simulator · No money will move.</div>
+            <div t-else="" class="alert alert-warning">Live payment. The last required signature automatically queues payment to the bank.</div>
+            <label class="mb-3"><input type="checkbox" class="form-check-input me-2" t-model="state.checked"/>I reviewed each payment and authorize submission when all approvals are in.</label>
+          </t>
+        </t>
+        <t t-if="state.mode === 'generate'">
+          <h4>New personal signing key</h4>
+          <p>Use a unique passphrase of at least 16 characters, preferably several random words. The encrypted backup downloads first. There is no passphrase reset.</p>
+        </t>
+        <t t-if="['verify', 'restore', 'remove'].includes(state.mode)">
+          <t t-if="state.mode === 'verify'">
+            <h4>Verify your backup before activating</h4>
+            <p>Save the encrypted file safely. Select it below to confirm that it opens.</p>
+            <button type="button" class="btn btn-link px-0" t-on-click="() => this.download(this.selected, true)">Download backup again</button>
+          </t>
+          <p t-if="state.mode === 'restore'">Choose your encrypted OpenPGP backup. Supported keys use a version 4 RSA 3072 or 4096-bit signing primary key with AES-256 protection, iterated SHA-2 and a passphrase of at least 16 characters.</p>
+          <p t-if="state.mode === 'remove'">Verify the backup to remove the local copy. This does not revoke the key in ISECure.</p>
+          <p t-if="selected" class="font-monospace text-break" t-esc="selected.fingerprint"/>
+          <label for="ise-backup">Encrypted backup (.asc)</label>
+          <input id="ise-backup" t-ref="file" type="file" accept=".asc" class="form-control mb-3"/>
+        </t>
+        <t t-if="['generate', 'verify', 'restore', 'remove'].includes(state.mode) || (state.mode === 'sign' and assigned and !doc.signed)">
+          <label for="ise-pass">Signing passphrase</label>
+          <input id="ise-pass" type="password" maxlength="512" t-ref="password" class="form-control mb-2" autocomplete="off"/>
+          <t t-if="state.mode === 'generate'">
+            <label for="ise-repeat">Repeat passphrase</label>
+            <input id="ise-repeat" type="password" maxlength="512" t-ref="confirm" class="form-control mb-2" autocomplete="new-password"/>
+          </t>
+          <p class="text-muted">Unlocked only in this browser. Never send anyone your backup or passphrase.</p>
+          <button class="btn btn-primary" type="button" t-on-click="submit" t-att-disabled="state.mode === 'sign' and !state.checked">
+            <t t-if="state.mode === 'generate'">Generate and download backup</t>
+            <t t-if="state.mode === 'verify'">Verify and activate</t>
+            <t t-if="state.mode === 'restore'">Restore key</t>
+            <t t-if="state.mode === 'remove'">Verify and remove</t>
+            <t t-if="state.mode === 'sign'">Sign and approve</t>
+          </button>
+          <button t-if="state.mode !== 'sign'" type="button" class="btn btn-link" t-on-click="() => this.change(this.doc ? 'sign' : 'list')">Back</button>
+        </t>
+        <span t-if="state.busy" role="status" class="ms-2">Working…</span>
+      </fieldset>
+    </div>
+  </t>
+</templates>

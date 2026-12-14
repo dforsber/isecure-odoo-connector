@@ -3,7 +3,7 @@ USER root
 COPY requirements.txt /tmp/isecure-requirements.txt
 RUN pip install --no-cache-dir --break-system-packages \
     -r /tmp/isecure-requirements.txt \
-    'PGPy==0.6.0' && python3 -c 'from isecure_client import ISECureClient'
+    'PGPy==0.6.0' && python3 -c 'from isecure_client import ISECureClient, ProcessingClient'
 RUN set -eu; mkdir -p /opt/oca; \
     curl -fsSL https://codeload.github.com/OCA/account-reconcile/tar.gz/3878aff3c54b6a8777dcb9cd0d1b6f77e3d1283d -o /tmp/base.tar.gz; \
     echo 'eaabf5f7614cdd7a51f45cb68165b5aad6532478bbc78f4cc3f17e835139ccc8  /tmp/base.tar.gz' | sha256sum -c -; \

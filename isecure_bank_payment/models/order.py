@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import base64
 import json
-import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -10,7 +9,7 @@ from odoo.addons.isecure_bank_statement.models import gateway
 from odoo.addons.isecure_bank_statement.models.camt import Hold
 from odoo.exceptions import AccessError, UserError
 
-from . import sepa
+from . import processing, sepa
 
 
 def banking_day(instant=None):
@@ -73,7 +72,11 @@ class Order(models.Model):
     _inherit = "account.payment.order"
 
     isecure_ids = fields.One2many(
-        "isecure.payment", "order_id", string="Bank submissions", readonly=True, copy=False
+        "isecure.payment",
+        "order_id",
+        string="Bank submissions",
+        readonly=True,
+        copy=False,
     )
 
     isecure_bound = fields.Boolean(compute="_compute_isecure_bound", compute_sudo=True)
@@ -96,12 +99,20 @@ class Order(models.Model):
         if not conn:
             raise UserError(self.env._("Create an ISECure bank connection for this journal first."))
         conn._acquire()
-        message = uuid.uuid4().hex
-        created = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        from .signing import policy
+
         try:
             profile = gateway.read_profile(conn)
             config = sepa.route(conn.bank, profile)
-            payload, rows, total = sepa.render(self, conn, config, message, created, banking_day())
+            rule = policy(profile)
+            today = banking_day()
+            kind, body = processing.source(self, conn, today)
+            selected = processing.binding(profile, kind)
+            route = route_digest(profile, config, self)
+            source_digest = processing.fingerprint(body, route, selected)
+            result = processing.prepare(conn, profile, kind, body, selected, source_digest)
+            payload = result.content
+            message, created, rows, total = sepa.verify(payload, conn, body, today)
         except Hold as exc:
             raise UserError(str(exc)) from None
         self.write(
@@ -118,6 +129,11 @@ class Order(models.Model):
             .create(
                 {
                     "order_id": self.id,
+                    "browser_signing": bool(rule),
+                    "signing_policy": rule or False,
+                    "signing_summary": self.env["isecure.payment"]._progress(rule, {})
+                    if rule
+                    else False,
                     "connection_id": conn.id,
                     "message": message,
                     "created": created,
@@ -130,7 +146,13 @@ class Order(models.Model):
                         f"{day}   {amount:>14} EUR   {name}   {iban}   ·   {key}"
                         for day, name, iban, amount, key in rows
                     ),
-                    "route_digest": route_digest(profile, config, self),
+                    "route_digest": route,
+                    "source_digest": source_digest,
+                    "processing_profile_id": result.profile_id,
+                    "processing_profile_revision": result.profile_revision,
+                    "processing_order_id": result.order_id,
+                    "processing_order_revision": result.order_revision_id,
+                    "processing_artifact_id": result.artifact_id,
                     "channel_hash": channel_digest(profile),
                     "upload_type": config["upload"],
                     "feedback_type": config["feedback"],

@@ -6,7 +6,7 @@ from odoo.addons.isecure_bank_statement.models import gateway
 from odoo.addons.isecure_bank_statement.models.camt import Hold, require
 from odoo.exceptions import AccessError, UserError
 
-from . import feedback, sepa
+from . import feedback, processing, sepa
 from .order import banking_day, operator, route_digest
 
 
@@ -21,7 +21,10 @@ class Payment(models.Model):
         "account.payment.order", required=True, ondelete="restrict", check_company=True
     )
     connection_id = fields.Many2one(
-        "isecure.bank.connection", required=True, ondelete="restrict", check_company=True
+        "isecure.bank.connection",
+        required=True,
+        ondelete="restrict",
+        check_company=True,
     )
     company_id = fields.Many2one(related="connection_id.company_id", store=True, index=True)
     bank = fields.Selection(related="connection_id.bank")
@@ -32,6 +35,12 @@ class Payment(models.Model):
     amount = fields.Float(string="Total EUR", digits=(16, 2))
     digest = fields.Char(required=True, string="SHA-256")
     route_digest = fields.Char(required=True)
+    source_digest = fields.Char(readonly=True)
+    processing_profile_id = fields.Char(readonly=True)
+    processing_profile_revision = fields.Char(readonly=True)
+    processing_order_id = fields.Char(readonly=True)
+    processing_order_revision = fields.Char(readonly=True)
+    processing_artifact_id = fields.Char(readonly=True)
     channel_hash = fields.Char(required=True)
     payload = fields.Binary(required=True, attachment=False)
     file_name = fields.Char(required=True)
@@ -70,11 +79,13 @@ class Payment(models.Model):
 
     next_step = fields.Char(compute="_next_step")
 
-    @api.depends("state", "order_id.state", "note")
+    @api.depends("state", "order_id.state", "note", "browser_signing", "signing_summary")
     def _next_step(self):
         for item in self:
             item.next_step = {
-                "draft": self.env._("Verify and sign the XML outside Odoo."),
+                "draft": item.signing_summary.splitlines()[0]
+                if item.browser_signing
+                else self.env._("Sign externally and attach signatures."),
                 "queued": self.env._("Wait for the scheduled upload."),
                 "unknown": self.env._("Confirm delivery with the bank. Do not retry."),
                 "blocked": self.env._("Check the settings and cancel the unsent file."),
@@ -110,26 +121,71 @@ class Payment(models.Model):
         conn = self.connection_id
         conn._acquire()
         try:
-            require(self.order_id.state == "generated", "The payment order is no longer ready.")
+            require(
+                self.order_id.state == "generated",
+                "The payment order is no longer ready.",
+            )
             profile = gateway.read_profile(conn)
+            if not accounting:
+                from .signing import policy
+
+                require(
+                    (policy(profile) or False) == (self.signing_policy or False),
+                    "The signing policy changed. Cancel and prepare a new order.",
+                )
             config = sepa.route(conn.bank, profile)
             require(
                 route_digest(profile, config, self.order_id) == self.route_digest,
                 "The payment route has changed.",
             )
-            data, _, _ = sepa.render(
-                self.order_id,
-                conn,
-                config,
-                self.message,
-                self.created,
-                banking_day(self.attempted_at) if accounting else banking_day(),
+            data = base64.b64decode(self.with_context(bin_size=False).payload, validate=True)
+            require(sepa.digest(data) == self.digest, "Stored payment file changed.")
+            today = banking_day(self.attempted_at) if accounting else banking_day()
+            if self.source_digest:
+                kind, body = processing.source(self.order_id, conn, today)
+                selected = (
+                    self.processing_profile_id,
+                    self.processing_profile_revision,
+                )
+                require(
+                    (accounting or processing.binding(profile, kind) == selected)
+                    and processing.fingerprint(body, self.route_digest, selected)
+                    == self.source_digest,
+                    "Processing profile or order changed. Do not send this file.",
+                )
+            else:
+                require(
+                    accounting,
+                    "Cancel this unsent legacy file and prepare a new order with Processing.",
+                )
+                payments = self.order_id.payment_ids
+                require(
+                    payments
+                    and all(
+                        p.state == "draft"
+                        and p.currency_id.name == "EUR"
+                        and p.partner_bank_id.allow_out_payment
+                        for p in payments
+                    ),
+                    "Check the original payment details.",
+                )
+                body = {
+                    "transfers": [
+                        {
+                            "external_id": str(p.id),
+                            "money": {"amount": str(p.amount)},
+                            "creditor_account": {"iban": p.partner_bank_id.sanitized_acc_number},
+                            "date": p.payment_line_date.isoformat(),
+                        }
+                        for p in payments
+                    ]
+                }
+            message, created, _, _ = sepa.verify(
+                data, conn, body, today, legacy=not self.source_digest
             )
             require(
-                sepa.digest(data) == self.digest
-                and data
-                == base64.b64decode(self.with_context(bin_size=False).payload, validate=True),
-                "Order or bank details changed. Do not send this file.",
+                message == self.message and created == self.created,
+                "Payment file identity changed.",
             )
             return profile, data
         except Hold as exc:
@@ -176,17 +232,22 @@ class Payment(models.Model):
             raise AccessError(self.env._("ISECure payment approval permission required."))
         if self.state != "draft":
             raise UserError(self.env._("This file is already approved or closed."))
-        self._validate_order()
+        profile, _ = self._validate_order()
+        if self.browser_signing or "signing" in profile:
+            raise UserError(self.env._("Use Sign with PGP for this payment."))
         try:
             blocks = sepa.signatures(value)
         except Hold as exc:
             raise UserError(str(exc)) from None
+        self._queue_approved("\n".join(blocks))
+
+    def _queue_approved(self, signatures):
         self.sudo().write(
             {
                 "state": "queued",
                 "approved_by": self.env.uid,
                 "approved_at": fields.Datetime.now(),
-                "signatures": "\n".join(blocks),
+                "signatures": signatures,
             }
         )
         self.env.ref("isecure_bank_payment.send_files").sudo()._trigger()
@@ -223,7 +284,9 @@ class Payment(models.Model):
             "isecure_bank_payment.group_approver"
         ):
             raise AccessError(self.env._("Approval is no longer valid."))
-        return self._validate_order()
+        profile, payload = self._validate_order()
+        self._check_signers(profile)
+        return profile, payload
 
     def _send_claimed(self):
         # Only the claiming worker calls this, after committing the no-retry marker.
@@ -235,6 +298,7 @@ class Payment(models.Model):
             profile, payload = self.with_user(self.approved_by)._check_approval()
             blocks = sepa.signatures(self.signatures)
             with gateway.session(self.connection_id, profile=profile) as client:
+                processing.check_before_upload(self, client, profile, banking_day())
                 started = True
                 result = client.upload_file_bytes(payload, self.file_name, self.upload_type, blocks)
                 self._receipt(result)
@@ -255,7 +319,12 @@ class Payment(models.Model):
         if isinstance(code, str) and code.isascii() and code.isdigit() and len(code) <= 4:
             self.response_code = code
         if code == "00":
-            self.write({"state": "sent", "note": "Upload acknowledged. Awaiting bank feedback."})
+            self.write(
+                {
+                    "state": "sent",
+                    "note": "Upload acknowledged. Awaiting bank feedback.",
+                }
+            )
         elif self.response_code:
             self.note = (
                 f"Upload response {code}. Verify delivery with the bank before any new payment."
