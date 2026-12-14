@@ -75,7 +75,9 @@ def client_for(connection, *, profile=None, provider=None):
     )
     simulator = connection.bank == "simulator"
     require(
-        simulator or os.environ.get("ISECURE_ENABLE_PRODUCTION") == "yes",
+        simulator
+        or os.environ.get("ISECURE_ENABLE_PRODUCTION") == "yes"
+        or (provider == "maventa" and os.environ.get("ISECURE_ENABLE_MAVENTA_READ") == "yes"),
         "Live access is disabled on this server.",
     )
     options = {}

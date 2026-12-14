@@ -55,6 +55,35 @@ class TestProvider(TransactionCase):
             with self.assertRaises(gateway.Hold):
                 gateway.client_for(conn, profile=settings, provider="mobilepay")
 
+    def test_maventa_only_without_live_banking(self):
+        conn = SimpleNamespace(bank="nordea")
+        settings = {
+            "data": dict.fromkeys(gateway.CREDENTIALS, "fixture"),
+            "providers": ["maventa", "mobilepay"],
+        }
+        with (
+            patch.object(gateway, "ISECureClient") as factory,
+            patch.dict(
+                gateway.os.environ,
+                ISECURE_ENABLE_PRODUCTION="no",
+                ISECURE_ENABLE_MAVENTA_READ="yes",
+            ),
+        ):
+            for provider in [None, "mobilepay"]:
+                with self.assertRaises(gateway.Hold):
+                    gateway.client_for(conn, profile=settings, provider=provider)
+            with patch.dict(settings, providers=[]), self.assertRaises(gateway.Hold):
+                gateway.client_for(conn, profile=settings, provider="maventa")
+            factory.assert_not_called()
+            gateway.client_for(conn, profile=settings, provider="maventa")
+            self.assertEqual(factory.call_args.kwargs["bank"], "maventa")
+            self.assertEqual(factory.call_args.kwargs["base_url"], gateway.LIVE)
+            with (
+                patch.dict(gateway.os.environ, ISECURE_ENABLE_MAVENTA_READ="no"),
+                self.assertRaises(gateway.Hold),
+            ):
+                gateway.client_for(conn, profile=settings, provider="maventa")
+
     def test_scoped_practice_pack(self):
         from base64 import b64encode
         from hashlib import sha256
