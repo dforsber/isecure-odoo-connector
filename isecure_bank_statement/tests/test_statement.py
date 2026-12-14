@@ -83,6 +83,21 @@ class TestStatements(TransactionCase):
         record._receive(payload)
         return record
 
+    def test_enlarged_statement_budget(self):
+        raw = statement()
+        padded = raw.replace(b"<GrpHdr>", b"<!--" + b"x" * (9 * 1024 * 1024) + b"--><GrpHdr>")
+        self.assertEqual(len(camt.inspect(padded, IBAN, DAY).entries), 1)
+        with self.assertRaises(camt.Hold):
+            camt.inspect(b"x" * (camt.MAX_BYTES + 1), IBAN, DAY)
+
+    def test_session_ownership(self):
+        client = Mock()
+        with patch.object(gateway, "client_for", return_value=client):
+            with gateway.session(self.conn) as current:
+                self.assertIs(current, client)
+            client.logout.assert_called_once()
+            client.http_session.close.assert_called_once()
+
     def test_preview_post_replay(self):
         item = self.deliver(statement())
         self.assertEqual(item.state, "ready", item.issue)
@@ -267,7 +282,9 @@ class TestStatements(TransactionCase):
                     }
                 )
             )
-            gateway.client_for(self.conn)
+            # This test covers the standard HTTP configuration, independently of hosted extensions.
+            with patch.object(type(self.conn), "_get_http_session", return_value=None):
+                gateway.client_for(self.conn)
             self.assertEqual(factory.call_args.kwargs["mode"], gateway.Mode.DATA)
             self.assertEqual(factory.call_args.kwargs["base_url"], gateway.TEST)
 

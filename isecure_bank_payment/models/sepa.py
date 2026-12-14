@@ -9,7 +9,7 @@ from hashlib import sha256
 
 from lxml import etree
 from odoo import tools
-from odoo.addons.isecure_bank_statement.models.camt import MAX_BYTES, Hold, require
+from odoo.addons.isecure_bank_statement.models.camt import Hold, require
 from stdnum import iban
 
 PAIN = "pain.001.001.09"
@@ -48,7 +48,7 @@ def same_bic(left, right):
 
 
 def verify(raw, conn, body, today, legacy=False):
-    require(raw and len(raw) <= MAX_BYTES, "The payment order is empty or too large.")
+    require(raw and len(raw) <= 16 * 1024 * 1024, "The payment order is empty or too large.")
     try:
         root = etree.fromstring(raw, etree.XMLParser(resolve_entities=False, no_network=True))
     except etree.XMLSyntaxError:

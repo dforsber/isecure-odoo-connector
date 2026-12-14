@@ -116,3 +116,10 @@ NODE_PATH="$PWD/.local/browser-test/node_modules" node scripts/test_signing.cjs
 ```
 
 The test checks encrypted export, tampering, failed unlock, browser persistence, verified removal and recovery on a fresh browser. It also checks outgoing requests for unexpected destinations, private-key armor and the test passphrase.
+
+
+## Optional large-file delivery
+
+The 2.2 SDK candidate adds encrypted transfers for enabled production banks. Keep `ISECURE_ENCRYPTED_TRANSFERS` unset with SDK 2.1.0. After upgrading the SDK and both modules and confirming bank support, set it to `yes` for the worker. The simulator is excluded. Production and payment permissions remain separate.
+
+Payment XML is limited to 16 MiB. Signing review fetches parts of up to 3 MiB and verifies the reassembled file before signing. Statement and payment reports are limited to 32 MiB. Bank, profile and draft request limits still apply. The model hook `_get_http_session()` may return a fresh Requests session per operation. The connector closes it after logout.

@@ -14,6 +14,10 @@ from . import sepa
 from .order import operator
 
 
+# Multiple of three so Base64 fragments concatenate without intermediate padding.
+REVIEW_CHUNK = 3 * 1024 * 1024
+
+
 def policy(profile):
     if "signing" not in profile:
         return None
@@ -165,7 +169,8 @@ class Signing(models.Model):
         rule, payload = self._signing_context()
         signed = self.signing_log or {}
         return {
-            "xml": base64.b64encode(payload).decode(),
+            "xml": base64.b64encode(payload[:REVIEW_CHUNK]).decode(),
+            "parts": (len(payload) + REVIEW_CHUNK - 1) // REVIEW_CHUNK,
             "digest": self.digest,
             "fingerprint": rule["users"][str(self.env.uid)],
             "bank": self.bank,
@@ -173,6 +178,15 @@ class Signing(models.Model):
             "signed": str(self.env.uid) in signed,
             "progress": self.signing_summary,
         }
+
+    def signing_part(self, digest, index):
+        # Recheck the signer, company, draft and original bytes on every request.
+        _, payload = self._signing_context()
+        if (type(index) is not int or index < 1 or index * REVIEW_CHUNK >= len(payload)
+                or digest != self.digest):
+            raise UserError(self.env._("Payment changed or invalid document part. Reopen review."))
+        start = index * REVIEW_CHUNK
+        return base64.b64encode(payload[start:start + REVIEW_CHUNK]).decode()
 
     def sign_payment(self, digest, signature, public):
         rule, payload = self._signing_context()

@@ -19,6 +19,11 @@ class Connection(models.Model):
     _check_company_auto = True
     _rec_name = "journal_id"
 
+    def _get_http_session(self):
+        """Optional per-operation Requests session. The gateway closes it after logout."""
+        self.ensure_one()
+        return None
+
     company_id = fields.Many2one(
         "res.company", required=True, default=lambda self: self.env.company
     )

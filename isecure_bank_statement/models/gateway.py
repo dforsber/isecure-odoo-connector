@@ -65,13 +65,27 @@ def client_for(connection, *, profile=None):
         simulator or os.environ.get("ISECURE_ENABLE_PRODUCTION") == "yes",
         "Live access is disabled on this server.",
     )
-    return ISECureClient(
-        **credentials,
-        bank=connection.bank,
-        mode=Mode.DATA,
-        public_key="",
-        base_url=TEST if simulator else LIVE,
-    )
+    options = {}
+    if not simulator and os.getenv("ISECURE_ENCRYPTED_TRANSFERS") == "yes":
+        options["encrypted_transfers"] = True
+    factory = getattr(connection, "_get_http_session", None)
+    session = None
+    try:
+        session = factory() if factory else None
+        if session is not None:
+            options["http_session"] = session
+        return ISECureClient(
+            **options,
+            **credentials,
+            bank=connection.bank,
+            mode=Mode.DATA,
+            public_key="",
+            base_url=TEST if simulator else LIVE,
+        )
+    except (TypeError, ValueError):
+        if session is not None:
+            session.close()
+        raise Hold("Check SDK compatibility and Data profile settings.") from None
 
 
 def refusal(code):
@@ -109,12 +123,15 @@ def session(connection, *, profile=None):
     except ValueError:
         raise Hold("Invalid response. Check the service and SDK version.") from None
     finally:
-        if client.is_authenticated():
-            try:
+        try:
+            if client.is_authenticated():
                 client.logout()
-            except (RequestException, SessionError, ValueError):
-                # The SDK discards local tokens even on failed logout.
-                pass
+        except (RequestException, SessionError, ValueError):
+            pass
+        finally:
+            transport = getattr(client, "http_session", None)
+            if transport is not None:
+                transport.close()
 
 
 def references(client, kind=KIND):

@@ -3,7 +3,7 @@ import base64
 
 from odoo import api, fields, models
 from odoo.addons.isecure_bank_statement.models import gateway
-from odoo.addons.isecure_bank_statement.models.camt import Hold, require
+from odoo.addons.isecure_bank_statement.models.camt import MAX_BYTES, Hold, require
 from odoo.exceptions import AccessError, UserError
 
 from . import feedback, processing, sepa
@@ -334,10 +334,11 @@ class Payment(models.Model):
             return
         try:
             require(
-                isinstance(content, str) and len(content) <= 12 * 1024 * 1024,
+                isinstance(content, str) and len(content) <= 4 * ((MAX_BYTES + 2) // 3),
                 "Unexpected inline report.",
             )
             data = base64.b64decode("".join(content.split()), validate=True)
+            require(len(data) <= MAX_BYTES, "Oversized report.")
             self.receipt = base64.b64encode(data)
             # Upload acknowledgements can contain a plain reference, e.g. the
             # hosted simulator. It is evidence of transport, never execution.

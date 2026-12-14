@@ -749,6 +749,16 @@ class TestPayment(AccountTestInvoicingCommon):
         with patch.object(gateway, "read_profile", return_value=self.settings | {"signing": rule}):
             item = self.prepare()
             data = base64.b64decode(item.signing_review()["xml"])
+            with patch("odoo.addons.isecure_bank_payment.models.signing.REVIEW_CHUNK", 600):
+                first = item.signing_review()
+                self.assertGreater(first["parts"], 1)
+                parts = [first["xml"]] + [
+                    item.signing_part(first["digest"], n) for n in range(1, first["parts"])
+                ]
+                self.assertEqual(base64.b64decode("".join(parts), validate=True), data)
+                for digest, index in [("changed", 1), (first["digest"], first["parts"]), (first["digest"], -1)]:
+                    with self.assertRaises(UserError):
+                        item.signing_part(digest, index)
 
             def approve(actor, k, payload=data):
                 actor.sign_payment(item.digest, str(k.sign(payload)), str(k.pubkey))

@@ -52,6 +52,14 @@ export class Signing extends Component {
             await vault.initialize();
             if (this.payment) {
                 this.doc = await this.orm.call("isecure.payment", "signing_review", [[this.payment]]);
+                const parts = this.doc.parts ?? 1;
+                if (!Number.isInteger(parts) || parts < 1 || parts > 6) {
+                    throw new Error("Invalid payment size");
+                }
+                for (let part = 1; part < parts; part++) {
+                    this.doc.xml += await this.orm.call("isecure.payment", "signing_part",
+                        [[this.payment], this.doc.digest, part]);
+                }
                 this.summary = await review(this.doc.xml, this.doc.digest);
             }
             await this.refresh();
