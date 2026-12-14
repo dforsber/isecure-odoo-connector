@@ -1,0 +1,48 @@
+<odoo>
+    <record id="connection_form" model="ir.ui.view">
+        <field name="name">isecure.bank.connection.reconciliation</field>
+        <field name="model">isecure.bank.connection</field>
+        <field name="inherit_id" ref="isecure_bank_statement.view_connection_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='bank']" position="after">
+                <field name="practice_seed" invisible="bank != 'simulator'" readonly="id"/>
+            </xpath>
+            <xpath expr="//header" position="inside">
+                <button name="action_match_providers" type="object" string="Match posted provider entries" invisible="not enabled or not id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="entries_view" model="ir.ui.view">
+        <field name="name">isecure.provider.entry.list</field>
+        <field name="model">isecure.provider.entry</field>
+        <field name="arch" type="xml">
+            <list create="0" delete="0">
+                <field name="date"/><field name="provider"/><field name="connection_id"/>
+                <field name="identity"/><field name="payment_ref"/><field name="amount"/>
+                <field name="move_id"/><field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="entries_form" model="ir.ui.view">
+        <field name="name">isecure.provider.entry.form</field>
+        <field name="model">isecure.provider.entry</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <field name="provider"/><field name="date"/><field name="identity"/>
+                        <field name="connection_id"/><field name="payment_ref"/><field name="amount"/>
+                        <field name="move_id"/><field name="digest"/>
+                    </group>
+                    <field name="summary" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="entries_action" model="ir.actions.act_window">
+        <field name="name">Provider documents</field>
+        <field name="res_model">isecure.provider.entry</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="entries_menu" parent="isecure_bank_statement.menu_isecure" action="entries_action" sequence="45"/>
+</odoo>

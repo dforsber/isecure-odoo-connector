@@ -1,0 +1,36 @@
+<odoo>
+    <record id="source_view" model="ir.ui.view">
+        <field name="name">isecure.mobilepay.source.list</field>
+        <field name="model">isecure.mobilepay.source</field>
+        <field name="arch" type="xml">
+            <list><field name="connection_id"/><field name="journal_id"/><field name="enabled"/><field name="auto_match"/></list>
+        </field>
+    </record>
+    <record id="source_form" model="ir.ui.view">
+        <field name="name">isecure.mobilepay.source.form</field>
+        <field name="model">isecure.mobilepay.source</field>
+        <field name="arch" type="xml">
+            <form>
+                <header><button name="action_fetch" type="object" class="btn-primary" string="Import for review" invisible="not enabled or not id"/></header>
+                <sheet>
+                    <p>The importer creates draft transfers from the sales clearing account. Record sales and VAT separately. Check the fee expense and payout before posting.</p>
+                    <group>
+                        <field name="connection_id" readonly="id" options="{'no_create':True}"/>
+                        <field name="company_id" readonly="1"/>
+                        <field name="journal_id"/>
+                        <field name="ledger_ids_text"/><field name="clearing_id"/><field name="receipts_id"/><field name="fee_id"/>
+                        <field name="auto_match" help="Match only posted moves when importing a bank statement. Ambiguous or partial matches remain open."/>
+                        <field name="enabled"/>
+                    </group>
+                    <p>Enabling access permits downloads through the bound ISECure Data account. Only select a practice journal when using the simulator.</p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="source_action" model="ir.actions.act_window">
+        <field name="name">MobilePay settlements</field>
+        <field name="res_model">isecure.mobilepay.source</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="source_menu" parent="isecure_bank_statement.menu_isecure" action="source_action" sequence="40"/>
+</odoo>

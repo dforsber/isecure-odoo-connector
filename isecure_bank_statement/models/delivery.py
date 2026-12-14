@@ -237,6 +237,11 @@ class Delivery(models.Model):
             }
         )
 
+        self._after_statement_import(info, keys, statement)
+
+    def _after_statement_import(self, info, keys, statement):
+        """Extension point after OCA has verified and posted the exact source entries."""
+
     def action_open_statement(self):
         self.ensure_one()
         self.check_access("read")

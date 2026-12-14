@@ -66,7 +66,7 @@ def read_profile(connection):
     return settings
 
 
-def client_for(connection, *, profile=None):
+def client_for(connection, *, profile=None, provider=None):
     settings = read_profile(connection) if profile is None else profile
     credentials = {k: settings["data"][k] for k in CREDENTIALS}
     require(
@@ -79,7 +79,15 @@ def client_for(connection, *, profile=None):
         "Live access is disabled on this server.",
     )
     options = {}
-    if not simulator and os.getenv("ISECURE_ENCRYPTED_TRANSFERS") == "yes":
+    if provider:
+        require(provider in ("maventa", "mobilepay"), "Unknown provider.")
+        if not simulator:
+            allowed = settings.get("providers")
+            require(
+                isinstance(allowed, list) and provider in allowed,
+                "Enable this provider in the journal-bound server profile first.",
+            )
+    if not provider and not simulator and os.getenv("ISECURE_ENCRYPTED_TRANSFERS") == "yes":
         options["encrypted_transfers"] = True
     factory = getattr(connection, "_get_http_session", None)
     session = None
@@ -90,7 +98,7 @@ def client_for(connection, *, profile=None):
         return ISECureClient(
             **options,
             **credentials,
-            bank=connection.bank,
+            bank=provider if provider and not simulator else connection.bank,
             mode=Mode.DATA,
             public_key="",
             base_url=TEST if simulator else LIVE,
@@ -112,10 +120,13 @@ def refusal(code):
 
 
 @contextmanager
-def session(connection, *, profile=None):
-    client = (
-        client_for(connection, profile=profile) if profile is not None else client_for(connection)
-    )
+def session(connection, *, profile=None, provider=None):
+    options = {}
+    if profile is not None:
+        options["profile"] = profile
+    if provider:
+        options["provider"] = provider
+    client = client_for(connection, **options)
     try:
         client.ensure_data_session()
         yield client

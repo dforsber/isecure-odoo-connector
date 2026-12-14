@@ -31,6 +31,9 @@ services:
       - data:/var/lib/odoo
       - ./isecure_bank_statement:/mnt/extra-addons/isecure_bank_statement:ro
       - ./isecure_bank_payment:/mnt/extra-addons/isecure_bank_payment:ro
+      - ./isecure_reconciliation:/mnt/extra-addons/isecure_reconciliation:ro
+      - ./isecure_maventa:/mnt/extra-addons/isecure_maventa:ro
+      - ./isecure_mobilepay:/mnt/extra-addons/isecure_mobilepay:ro
       - ./.local/secrets:/run/isecure:ro
 volumes:
   pg:

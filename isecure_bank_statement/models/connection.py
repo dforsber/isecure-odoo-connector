@@ -166,8 +166,11 @@ class Connection(models.Model):
         self._acquire()
         self._collect(discover=True)
 
+    def _statement_kind(self):
+        return KIND
+
     def _discover(self, client):
-        refs = gateway.references(client)
+        refs = gateway.references(client, self._statement_kind())
         known = set(
             self.env["isecure.bank.file"]
             .search([("connection_id", "=", self.id), ("reference", "in", refs)])
@@ -211,7 +214,9 @@ class Connection(models.Model):
                     self._discover(client)
                 for delivery in files or ():
                     current = delivery
-                    delivery._receive(client.download_file_bytes(KIND, delivery.reference))
+                    delivery._receive(
+                        client.download_file_bytes(self._statement_kind(), delivery.reference)
+                    )
                     current = None
         except Hold as exc:
             self._record(str(exc))

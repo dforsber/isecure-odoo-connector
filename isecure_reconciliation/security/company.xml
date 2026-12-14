@@ -1,0 +1,7 @@
+<odoo>
+    <record id="company_rule" model="ir.rule">
+        <field name="name">ISECure Reconciliation companies</field>
+        <field name="model_id" ref="model_isecure_provider_entry"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
+</odoo>

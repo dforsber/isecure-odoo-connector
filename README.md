@@ -6,8 +6,25 @@
 | --- | --- |
 | `isecure_bank_statement` | Review a EUR statement and import it into one bank journal. No outgoing payments. |
 | `isecure_bank_payment` | Add signed payment orders, bank feedback and manual posting. Requires the statement module, SDK 2.1+ and Processing access. |
+| `isecure_maventa` | Read Finnish supplier invoices and prepare draft bills for review. |
+| `isecure_mobilepay` | Pair daily funds and fees reports and draft settlement entries. |
+| `isecure_reconciliation` | Shared receipts and exact payment matching. Installs OCA Account Reconcile. |
 
-Both add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
+These add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
+
+## Practice with supplier invoices and MobilePay
+
+Use an isolated Finnish EUR test company. Practice entries are ordinary accounting records. Keep them out of your real books.
+
+1. Create a new simulator connection as described below. Select practice dataset `42`, the simulator IBAN `FI2112345600000785` and start date `2026-08-10`. Leave the practice dataset empty for ordinary bank traffic. The choice is fixed after saving.
+2. Create one supplier contact with Company Registry `SIM-SELLER`. In **ISECure → Maventa bills** select the connection, buyer `SIM-BUYER`, a purchase journal, a default expense account and a tax-exclusive 25.5% purchase tax.
+3. Under **MobilePay settlements** enter `90000421,90000422,90000423`. Choose a general journal, two distinct current asset accounts for payout clearing and sales receipts, and a fee expense account. Enable reconciliation on payout clearing. Match sales receipts to separately booked sales and refunds.
+4. Enable each source and choose **Import for review**. Check four draft bills and fifteen draft settlements under **Provider documents**. Review and post them in Odoo. Nothing here initiates a payment. Captures and refunds offset sales receipts, while fees are expensed once. Empty reporting days have receipts only.
+5. Check statements, download until the queue is empty, then review and import in date order. Use the bank connection’s match button after posting. Optional automatic matching runs on statement import. It requires a unique structured Finnish or RF reference, one open posted counterpart, compatible dates and the exact signed EUR balance. Existing OCA proposals and partial or ambiguous matches need review.
+
+Each practice dataset contains 28 bank statements, four invoices and 84 pairs of daily reports. Available seeds are `0, 1, 11, 42, 100, 101, 755, 2026, 32768, 65535`. Ledger IDs vary by seed. Each provider practice import downloads one bundle via the simulator route. The connector checks the seed, format, counts, provider names, duplicate references and content hashes before using that provider’s documents. Statement discovery and downloads still exercise the ordinary file queue. The replay runner in `scripts/check_providers.py` expects generated synthetic seed directories, a disposable database named `ise_provider_test` and a Finnish chart. It checks hashes and replays the SDK responses without using credentials.
+
+**Scope** — Only delivered Finnish EUR invoices with one applicable purchase tax and matching totals are supported. Allocate expenses and check originals before posting. MobilePay expects complete daily funds and fees pairs with zero opening and closing balances, same-day refunds and at most one payout per ledger. Changed documents, missing pages, unsupported activity or inconsistent totals stop the import. Keep records for repeat detection. Live use requires separate qualification and explicit server-side opt-in with a top-level `"providers": ["maventa", "mobilepay"]` in the journal-bound Data profile, service entitlements and live access enabled. Never use live credentials for practice.
 
 ## Connect a bank journal
 
