@@ -2,7 +2,7 @@
 {
     "name": "ISECure Maventa",
     "summary": "Import received Finnish supplier invoices as draft bills",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "category": "Accounting/Accounting",
     "license": "AGPL-3",
     "author": "ISECure Oy",

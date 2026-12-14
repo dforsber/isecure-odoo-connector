@@ -22,6 +22,19 @@
                         <field name="auto_match" help="Match only posted moves when importing a bank statement. Ambiguous or partial matches remain open."/>
                         <field name="enabled"/>
                     </group>
+                    <separator string="VAT splits from original documents"/>
+                    <p>For mixed VAT, enter one row per tax rate and expense account before import. Use positive net amounts and tick Credit note on every row for a negative document. Check the original before posting. Credits are never matched automatically.</p>
+                    <field name="allocation_ids">
+                        <list editable="bottom">
+                            <field name="company_id" column_invisible="True"/>
+                            <field name="supplier_bid"/>
+                            <field name="number"/>
+                            <field name="credit"/>
+                            <field name="net"/>
+                            <field name="expense_id"/>
+                            <field name="tax_id"/>
+                        </list>
+                    </field>
                     <p>Enabling access permits downloads through the bound ISECure Data account. Only select a practice journal when using the simulator.</p>
                 </sheet>
             </form>

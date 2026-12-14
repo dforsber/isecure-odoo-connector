@@ -8,8 +8,8 @@ from ..models.connection import bill
 
 @tagged("post_install", "-at_install")
 class TestBills(TransactionCase):
-    def test_exact_finnish_bill(self):
-        item = {
+    def invoice(self):
+        return {
             "id": "cd5001a2-c382-4207-a6fc-e46b8e3b4e14",
             "number": "42",
             "date": "2026-08-10",
@@ -22,6 +22,9 @@ class TestBills(TransactionCase):
             "sender": {"country": "FI", "bid": "A"},
             "recipient": {"country": "FI", "bid": "B"},
         }
+
+    def test_exact_finnish_bill(self):
+        item = self.invoice()
         self.assertEqual(
             bill(json.dumps(item).encode())[4:], (10000, 12550, "8700042001", "A", "B")
         )
@@ -39,3 +42,23 @@ class TestBills(TransactionCase):
         ]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 bill(json.dumps(dict(item, **changes)).encode())
+
+    def test_credit_without_payment_details(self):
+        doc = dict(self.invoice(), sum=-100, sum_tax=-125.50)
+        self.assertEqual(bill(json.dumps(doc).encode())[4:6], (-10000, -12550))
+        del doc["reference"], doc["date_due"]
+        parsed = bill(json.dumps(doc).encode())
+        self.assertEqual(parsed[2], parsed[3])
+        self.assertFalse(parsed[6])
+
+    def test_reject_ambiguous_credit(self):
+        for net, gross in [
+            (-100, 125.5),
+            (100, -125.5),
+            (-100, -99),
+            (-100, 0),
+            (0, -5),
+            (-100, -101.123),
+        ]:
+            with self.subTest(net=net, gross=gross), self.assertRaises(ValueError):
+                bill(json.dumps(dict(self.invoice(), sum=net, sum_tax=gross)).encode())

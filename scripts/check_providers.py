@@ -85,6 +85,93 @@ class Synthetic:
         pass
 
 
+def check_vat_and_credits(bills, original):
+    """Use real Finnish purchase taxes and roll the extra documents back."""
+    e = bills.env
+    taxes = e["account.tax"]
+    reduced = taxes.search(
+        [
+            ("company_id", "=", e.company.id),
+            ("type_tax_use", "=", "purchase"),
+            ("amount_type", "=", "percent"),
+            ("amount", "=", 13.5),
+        ],
+        limit=1,
+    )
+    sales = taxes.search(
+        [("company_id", "=", e.company.id), ("type_tax_use", "=", "sale")], limit=1
+    )
+    assert reduced and sales
+    entries = e["isecure.provider.entry"]
+    base = json.loads(original)
+    with e.cr.savepoint() as transaction:
+        for sign, kind, number in [(1, "in_invoice", "MIXED"), (-1, "in_refund", "CREDIT")]:
+            doc = dict(
+                base,
+                number=number,
+                sum=sign * 200,
+                sum_tax=sign * 239,
+                id=f"099d7315-e7b6-485b-b4cd-f60a6e06a00{int(sign > 0)}",
+            )
+            if sign < 0:
+                del doc["reference"], doc["date_due"]
+            raw = json.dumps(doc).encode()
+
+            def fetch(raw=raw):
+                with patch.object(
+                    type(bills), "_downloads", return_value=[("MAVENTA_INVOICE_JSON_V1", raw)]
+                ):
+                    bills.action_fetch()
+
+            def blocked(doc=doc, number=number, fetch=fetch):
+                try:
+                    with e.cr.savepoint():
+                        fetch()
+                except UserError:
+                    assert not entries.search_count([("identity", "=", doc["id"])])
+                    assert not e["account.move"].search_count([("ref", "=", number)])
+                    return
+                raise AssertionError("Invalid VAT allocation was accepted")
+
+            blocked()
+            row = {
+                "source_id": bills.id,
+                "supplier_bid": base["sender"]["bid"],
+                "number": number,
+                "credit": sign < 0,
+                "expense_id": bills.expense_id.id,
+                "net": 100,
+            }
+            splits = e["isecure.maventa.allocation"].create(
+                [dict(row, tax_id=bills.tax_id.id), dict(row, tax_id=reduced.id, net=99.99)]
+            )
+            blocked()
+            splits[1].net = 100
+            splits[1].credit = sign > 0
+            blocked()
+            splits[1].credit = sign < 0
+            splits[1].tax_id = sales
+            blocked()
+            splits[1].tax_id = reduced
+            fetch()
+            fetch()
+            receipt = entries.search([("identity", "=", doc["id"])])
+            move = receipt.move_id
+            assert len(receipt) == 1 and receipt.amount == -sign * 239
+            assert bool(receipt.payment_ref) == (sign > 0)
+            assert move.move_type == kind and move.state == "draft"
+            assert (
+                len(move.invoice_line_ids) == 2
+                and move.amount_tax == 39
+                and move.amount_total == 239
+            )
+            move.action_post()
+            assert move.amount_total_signed == -sign * 239
+            assert e.company.currency_id.is_zero(sum(move.line_ids.mapped("balance")))
+        transaction.rollback()
+    print("PASS mixed VAT and credit, rollbacks, replay, posting and balances", flush=True)
+
+
 def run_case(e, seed, folder):
     session = Synthetic(folder / ("seed-" + seed), seed)
     co = e.company
@@ -190,6 +277,8 @@ def run_case(e, seed, folder):
         patch.object(type(conn), "_get_http_session", return_value=session),
         patch.object(ISECureClient, "_password_request", return_value={}),
     ):
+        if seed == "42":
+            check_vat_and_credits(bills, next(iter(session.by_type["SIM42BILLS"].values())))
         for _ in range(2):
             bills.action_fetch()
             payouts.action_fetch()

@@ -4,4 +4,9 @@
         <field name="model_id" ref="model_isecure_maventa_source"/>
         <field name="domain_force">[('company_id','in',company_ids)]</field>
     </record>
+    <record id="allocation_rule" model="ir.rule">
+        <field name="name">ISECure Maventa allocations</field>
+        <field name="model_id" ref="model_isecure_maventa_allocation"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
 </odoo>
