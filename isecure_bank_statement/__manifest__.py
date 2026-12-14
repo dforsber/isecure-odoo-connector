@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "Finnish Bank Statements",
-    "version": "19.0.1.5.1",
+    "version": "19.0.1.6.0",
     "category": "Accounting/Accounting",
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """
@@ -17,13 +17,20 @@
     "license": "AGPL-3",
     "images": ["static/description/statement_review.png"],
     "depends": ["account_statement_import_camt"],
-    "external_dependencies": {"python": ["isecure_client"]},
+    "external_dependencies": {"python": ["isecure_client", "cryptography"]},
     "data": [
         "security/company.xml",
         "security/ir.model.access.csv",
         "views/statements.xml",
         "data/cron.xml",
     ],
+    "assets": {
+        "web.assets_backend": [
+            "isecure_bank_statement/static/src/setup.js",
+            "isecure_bank_statement/static/src/setup.xml",
+            "isecure_bank_statement/static/src/setup.scss",
+        ],
+    },
     "installable": True,
     "application": False,
 }

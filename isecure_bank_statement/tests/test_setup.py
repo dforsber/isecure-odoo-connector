@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+import tempfile
+from unittest.mock import patch
+
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import TransactionCase, new_test_user, tagged
+
+from ..models import gateway, vault
+from ..models.camt import Hold
+from ..models.setup import SIM_IBAN
+
+
+@tagged("post_install", "-at_install")
+class TestSetup(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env.company.currency_id = cls.env.ref("base.EUR")
+        cls.manager = new_test_user(
+            cls.env,
+            login="setup-admin",
+            groups="account.group_account_manager,account.group_account_basic"
+            + (
+                ",account_payment_order.group_account_payment"
+                if cls.env.ref(
+                    "account_payment_order.group_account_payment", raise_if_not_found=False
+                )
+                else ",base.group_partner_manager"
+            ),
+        )
+        cls.model = cls.env["isecure.bank.connection"].with_user(cls.manager)
+        cls.access = cls.env["isecure.data.access"]
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.patch(vault, "tools", type("Tools", (), {"config": {"data_dir": tmp.name}}))
+        self.patch(
+            type(self.model), "_setup_channels", lambda self: {"simulator", "maventa", "mobilepay"}
+        )
+        self.payload = dict(
+            company=self.env.company.id,
+            bank="simulator",
+            journal=0,
+            iban=SIM_IBAN,
+            start="2026-08-10",
+            practice="",
+            id=0,
+            revision="",
+            consent=True,
+            data={k: "synthetic-" + k for k in gateway.CREDENTIALS},
+        )
+
+    def save(self):
+        with patch.object(type(self.model), "_setup_check", return_value=None):
+            return self.model.browse(self.model._setup_save(self.payload))
+
+    def test_roundtrip_reconnect_and_disconnect(self):
+        row = self.save()
+        self.assertTrue(row.managed and row.enabled)
+        self.assertEqual(row.journal_id.bank_account_id.sanitized_acc_number, SIM_IBAN)
+        self.assertEqual(gateway.read_profile(row)["data"], self.payload["data"])
+        item = self.access.search([("connection_id", "=", row.id)])
+        self.assertNotIn("synthetic", item.ciphertext)
+        with self.assertRaises(AccessError):
+            item.with_user(self.manager).read(["ciphertext"])
+        self.assertNotIn("synthetic-", str(self.model.setup_options()))
+        self.payload.update(id=row.id, journal=row.journal_id.id, revision="outdated")
+        with self.assertRaises(Hold):
+            self.save()
+        self.payload["revision"] = row._setup_revision()
+        self.payload["data"]["password"] = "replacement"
+        self.assertEqual(self.save(), row)
+        self.assertEqual(gateway.read_profile(row)["data"]["password"], "replacement")
+        row.action_disconnect()
+        self.assertFalse(row.enabled or item.exists())
+        with self.assertRaises(Hold):
+            gateway.read_profile(row)
+
+    def test_explicit_consent_active_company_and_data_only(self):
+        for changes in (
+            {"consent": False},
+            {"company": -1},
+            {"bank": "nordea"},
+            {"iban": "FI00"},
+            {"admin": {}},
+            {"data": dict(self.payload["data"], token="forbidden")},
+        ):
+            with self.assertRaises(Hold), self.env.cr.savepoint():
+                self.model._setup_save(dict(self.payload, **changes))
+        employee = new_test_user(self.env, login="setup-other", groups="base.group_user")
+        with self.assertRaises(AccessError):
+            self.model.with_user(employee).setup_options()
+        with self.assertRaises(AccessError):
+            self.model.with_user(employee)._setup_save(self.payload)
+
+    def test_failed_probe_rolls_back_new_journal(self):
+        count = self.env["account.journal"].search_count([])
+        with patch.object(gateway, "session", side_effect=Hold("Refused")), self.assertRaises(
+            Hold
+        ), self.env.cr.savepoint():
+            self.model._setup_save(self.payload)
+        self.assertEqual(self.env["account.journal"].search_count([]), count)
+        self.assertFalse(self.access.search_count([]))
+
+    def test_provider_journal_without_bank_or_iban(self):
+        for bank, kind in (("maventa", "purchase"), ("mobilepay", "general")):
+            j = self.env["account.journal"].create({"name": bank, "type": kind})
+            self.payload.update(journal=j.id, bank=bank, iban=False)
+            row = self.save()
+            self.assertFalse(row.iban)
+            self.assertEqual(gateway.read_profile(row)["providers"], [bank])
+            with self.assertRaises(UserError):
+                row.action_check()
+            with self.assertRaises(Hold):
+                gateway.client_for(row)
+            with self.assertRaises(Hold):
+                gateway.client_for(row, provider="mobilepay" if bank == "maventa" else "maventa")
+
+    def test_invalid_key_or_record_is_never_replaced_on_read(self):
+        row = self.save()
+        item = self.access.search([("connection_id", "=", row.id)])
+        item.ciphertext = "tampered"
+        with self.assertRaises(Hold):
+            gateway.read_profile(row)
+        self.assertEqual(item.ciphertext, "tampered")

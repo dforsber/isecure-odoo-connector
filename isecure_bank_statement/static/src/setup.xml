@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+  <t t-name="isecure_bank_statement.Setup">
+    <div class="o_isecure_setup h-100 overflow-auto">
+      <main class="mx-auto my-4 bg-white border rounded shadow-sm">
+        <header class="p-4 border-bottom">
+          <div class="text-muted mb-2">ISECure · <t t-esc="options.company"/></div>
+          <h2 class="mb-3">Connect a service</h2>
+          <ol class="list-unstyled d-flex gap-4 mb-0">
+            <li t-att-class="state.step === 'choose' ? 'active' : ''">1. Service</li>
+            <li t-att-class="!['choose','confirm'].includes(state.step) ? 'active' : ''">2. Account</li>
+            <li t-att-class="state.step === 'confirm' ? 'active' : ''">3. Review</li>
+          </ol>
+        </header>
+        <form class="p-4" t-ref="form" autocomplete="off" t-on-submit.prevent="submit">
+          <fieldset t-att-disabled="state.busy">
+            <div t-if="state.error" role="alert" class="alert alert-danger" t-esc="state.error"/>
+            <div t-if="state.message" role="status" class="alert alert-info" t-esc="state.message"/>
+            <t t-if="state.step === 'choose'">
+              <label t-if="options.connections.length">Connection
+                <select class="form-select" t-on-change="chooseConnection">
+                  <option value="">New connection</option>
+                  <option t-foreach="options.connections" t-as="c" t-key="c.id" t-att-value="c.id" t-att-selected="c.id === current?.id">Reconnect · <t t-esc="c.name"/></option>
+                </select>
+              </label>
+              <label>Service
+                <select class="form-select" name="bank" t-on-change="chooseChannel" t-att-disabled="!!current">
+                  <option t-foreach="options.channels" t-as="c" t-key="c.id" t-att-value="c.id" t-att-selected="state.bank===c.id">
+                    <t t-esc="c.label"/><t t-if="!c.allowed"> · unavailable here</t>
+                  </option>
+                </select>
+              </label>
+              <p t-if="!channel.allowed" class="alert alert-warning">This host does not allow setup for this service. No credentials will be requested.</p>
+              <t t-elif="current"><p>Replace access for <strong t-esc="current.name"/>. The journal and import history stay the same.</p></t>
+              <t t-else="">
+                <p t-if="state.bank==='simulator'" class="alert alert-info">Use a dedicated EUR bank journal with test IBAN <strong>FI2112345600000785</strong>. No bank agreement is needed. Practice imports create accounting records.</p>
+                <label>EUR journal
+                  <select class="form-select" name="journal" t-model="state.journal">
+                    <option value="">Choose an unused journal</option>
+                    <option value="new" t-if="options.simulator_new and state.bank==='simulator'">Create a Bank Simulator journal on connection</option>
+                    <option t-foreach="available" t-as="j" t-key="j.id" t-att-value="j.id"><t t-esc="j.name"/> <t t-esc="j.iban || ''"/></option>
+                  </select>
+                </label>
+                <p t-if="channel.kind==='purchase'">Choose the purchase journal for supplier invoices.</p>
+                <p t-if="channel.kind==='general'">Choose the general journal for settlements.</p>
+                <button type="button" class="btn btn-link px-0 mb-2" t-on-click="editJournals">Create or edit journals</button>
+                <p t-if="journal and !ready and channel.kind==='bank'" class="text-danger">Check the journal IBAN and selected environment.</p>
+                <label t-if="state.bank==='simulator' and options.practice"><input type="checkbox" t-model="state.practice"/> Include practice invoices and settlements (dataset 42, from 10 August 2026)</label>
+                <label t-if="!state.practice">Import from<input class="form-control" type="date" required="required" t-model="state.start"/></label>
+              </t>
+              <button class="btn btn-primary" type="submit" t-att-disabled="!ready">Continue</button>
+            </t>
+            <t t-else="">
+              <p class="text-muted"><t t-esc="channel.label"/> · <t t-esc="journal.name"/></p>
+              <t t-if="state.step==='account'">
+                <h4>How do you want to connect?</h4>
+                <p>Already enrolled? Use your Data account. For new access, sign in as Admin to set up the service first.</p>
+                <div class="d-grid gap-2">
+                  <button type="button" class="btn btn-primary" t-on-click="()=>this.account('data')">Connect existing Data account</button>
+                  <button type="button" class="btn btn-outline-primary" t-on-click="()=>this.account('admin')">Sign in as Admin</button>
+                  <button type="button" class="btn btn-outline-primary" t-on-click="()=>this.account('register')">Register with ISECure</button>
+                </div>
+                <p class="mt-3">Registration and product activation are separate. A new account may need verification and a subscription before it can read files.</p>
+              </t>
+              <t t-if="state.step==='login'">
+                <h4><t t-if="state.register">Register</t><t t-else="">Connect</t> · <t t-esc="state.role==='admin'?'Admin':'Data'"/></h4>
+                <p t-if="state.role==='admin'">This browser contacts ISECure directly. Odoo does not save Admin passwords or verification codes.</p>
+                <p t-else="">Use a dedicated Data password. Odoo needs this account to retrieve files after you sign out.</p>
+                <label>Company<input class="form-control" name="company" required="required" t-att-value="identity?.company || options.company"/></label>
+                <label>Contact name<input class="form-control" name="name" required="required" t-att-value="identity?.name || ''"/></label>
+                <label>Email<input class="form-control" name="email" type="email" required="required" t-att-value="identity?.email || ''"/></label>
+                <label>Phone with country code<input class="form-control" name="phone" type="tel" required="required" t-att-value="identity?.phone || ''"/></label>
+                <label t-if="!apiKey and !state.register">ISECure API key<input class="form-control" name="key" type="password" required="required" autocomplete="off"/></label>
+                <label t-if="state.role==='data' and !state.register"><input type="checkbox" name="finish"/> Finish verification of an existing Data account first</label>
+                <label>Password<input class="form-control" name="password" type="password" required="required" autocomplete="new-password"/></label>
+                <t t-if="state.register">
+                  <p>Use at least 20 characters with uppercase and lowercase letters, digits and a special character.</p>
+                  <label>Repeat password<input class="form-control" name="repeat" type="password" required="required" autocomplete="new-password"/></label>
+                  <p>Registration sends your details to ISECure and may send a verification email or SMS.</p>
+                </t>
+                <button class="btn btn-primary" type="submit"><t t-if="state.register">Register account</t><t t-elif="state.role==='admin'">Sign in</t><t t-else="">Review access</t></button>
+              </t>
+              <t t-if="state.step==='key'">
+                <h4>Save your new API key</h4>
+                <p>Keep this key in a password manager before leaving this page. You will need it to reconnect.</p>
+                <input data-new-key="1" type="password" readonly="readonly" class="form-control mb-2" t-att-value="apiKey" t-on-focus="ev=>ev.target.select()"/>
+                <label><input type="checkbox" t-on-change="revealKey"/> Show API key for copying</label>
+                <label><input type="checkbox" required="required"/> I saved the key securely.</label>
+                <button class="btn btn-primary" type="submit">Continue to sign-in</button>
+              </t>
+              <t t-if="state.step==='challenge'">
+                <h4>Verify <t t-esc="state.role==='admin'?'Admin':'Data'"/> access</h4>
+                <p t-if="state.status==='needs_email_verification'">Check <strong t-esc="identity.email"/>. If more than one email arrived, use the newest code.</p>
+                <p t-elif="state.status==='needs_phone_verification' or (state.status==='needs_mfa' and state.method!=='totp')">Check <strong t-esc="identity.phone"/>. If more than one SMS arrived, use the newest code.</p>
+                <label t-if="state.status==='needs_mfa_selection'">Verification method
+                  <select class="form-select" name="method"><option t-foreach="state.methods" t-as="m" t-key="m" t-att-value="m" t-esc="m"/></select>
+                </label>
+                <label t-elif="state.status!=='resume'">
+                  <t t-if="state.status==='needs_email_verification'">Email verification code</t>
+                  <t t-elif="state.method==='totp'">Authenticator code</t><t t-else="">SMS verification code</t>
+                  <input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required="required"/>
+                </label>
+                <button class="btn btn-primary" type="submit"><t t-if="codeStep">Verify code</t><t t-else="">Continue</t></button>
+                <div t-if="codeStep" class="mt-3">
+                  <button type="button" class="btn btn-link p-0" t-on-click="restartVerification">Restart verification</button>
+                  <small class="d-block text-muted">This signs in again and may send a new code. Trying another code above does not request a new one.</small>
+                </div>
+              </t>
+              <t t-if="state.step==='admin'">
+                <h4>Admin signed in</h4>
+                <p>If your service is already enrolled, continue directly to Data access.</p>
+                <div class="d-grid gap-2">
+                  <button type="button" class="btn btn-outline-primary" t-on-click="reviewEnrollment">Set up service</button>
+                  <button type="button" class="btn btn-primary" t-on-click="()=>this.useData(false)">Use existing Data account</button>
+                  <button type="button" class="btn btn-outline-primary" t-on-click="()=>this.useData(true)">Register Data account</button>
+                </div>
+              </t>
+              <t t-if="state.step==='enroll'">
+                <h4>Authorize <t t-esc="channel.label"/></h4>
+                <p t-if="provider and state.existing" class="alert alert-warning">This will replace the existing provider credentials for the ISECure account.</p>
+                <t t-if="state.bank==='maventa'">
+                  <label>Company UUID<input class="form-control" name="CompanyUuid" required="required"/></label>
+                  <label>User API key<input class="form-control" name="UserApiKey" required="required" type="password"/></label>
+                  <label>Vendor API key<input class="form-control" name="VendorApiKey" required="required" type="password"/></label>
+                </t>
+                <t t-elif="state.bank==='mobilepay'">
+                  <label>Client ID<input class="form-control" name="ClientId" required="required"/></label>
+                  <label>Client secret<input class="form-control" name="ClientSecret" type="password" required="required"/></label>
+                  <label>Ledger ID<input class="form-control" name="LedgerId" required="required"/></label>
+                  <label>Recipient handle<input class="form-control" name="RecipientHandle" required="required"/></label>
+                  <label>Ledger timezone<input class="form-control" name="LedgerTimezone" required="required" value="Europe/Helsinki"/></label>
+                  <label>Ledger cutoff<input class="form-control" name="LedgerCutoff" required="required" placeholder="00:00"/></label>
+                </t>
+                <t t-else="">
+                  <label>Web Services user ID<input class="form-control" name="ws" required="required"/></label>
+                  <label>Activation code<input class="form-control" name="code" required="required" type="password"/></label>
+                </t>
+                <label><input type="checkbox" required="required"/> Send these details directly to ISECure to enroll this service.</label>
+                <button class="btn btn-primary" type="submit">Authorize service</button>
+              </t>
+              <t t-if="state.step==='confirm'">
+                <h4>Review Data access</h4>
+                <p t-if="state.journal==='new'">Create a Bank Simulator journal in this company if the connection succeeds.</p>
+                <p><t t-esc="data?.email"/> · <t t-esc="journal.iban || journal.name"/></p>
+                <p>Odoo will test Data access with ISECure, then save the encrypted Data credentials and enable manual reads. This test does not download files or send payments.</p>
+                <label><input type="checkbox" required="required"/> I authorize Data access for this company and journal.</label>
+                <button class="btn btn-primary" type="submit">Test and connect</button>
+              </t>
+              <button type="button" class="btn btn-link ms-2 mt-1" t-on-click="reset">Start over</button>
+            </t>
+            <div t-if="state.busy" role="status" class="mt-2">Working…</div>
+          </fieldset>
+        </form>
+      </main>
+    </div>
+  </t>
+</templates>

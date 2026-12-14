@@ -6,7 +6,10 @@ from stdnum import iban as iban_check
 from . import gateway
 from .camt import KIND, Hold
 
+PROVIDERS = {"maventa": "purchase", "mobilepay": "general"}
 BANKS = [
+    ("maventa", "Maventa · invoices"),
+    ("mobilepay", "Vipps MobilePay · settlements"),
     ("simulator", "Bank Simulator · gpgtest"),
     ("osuuspankki", "OP · production"),
     ("nordea", "Nordea · production"),
@@ -42,7 +45,6 @@ class Connection(models.Model):
     iban = fields.Char(
         string="IBAN",
         readonly=True,
-        required=True,
         help="Copied from the selected journal when saved. Change the account on the journal first.",
     )
     profile_status = fields.Selection(
@@ -83,7 +85,12 @@ class Connection(models.Model):
         """Check the local binding only. Do not start a session or expose profile contents."""
         for conn in self:
             conn.profile_status = False
-            if not conn.profile or not conn.iban or not conn.bank or not conn.journal_id:
+            if (
+                not conn.profile
+                or not conn.bank
+                or not conn.journal_id
+                or (not conn.iban and conn.bank not in PROVIDERS)
+            ):
                 continue
             if not gateway.PROFILE.fullmatch(conn.profile):
                 conn.profile_status = "invalid"
@@ -91,7 +98,10 @@ class Connection(models.Model):
             if (
                 conn.company_id not in self.env.companies
                 or conn.journal_id.company_id != conn.company_id
-                or conn.journal_id.bank_account_id.sanitized_acc_number != conn.iban
+                or (
+                    conn.bank not in PROVIDERS
+                    and conn.journal_id.bank_account_id.sanitized_acc_number != conn.iban
+                )
             ):
                 continue
             try:
@@ -106,6 +116,9 @@ class Connection(models.Model):
         for vals in vals_list:
             journal = self.env["account.journal"].browse(vals["journal_id"])
             journal.check_access("read")
+            if vals.get("bank") in PROVIDERS:
+                vals.update(iban=False, last_result=False, last_check=False, last_date=False)
+                continue
             current = journal.bank_account_id.sanitized_acc_number
             if vals.get("iban") and vals["iban"] != current:
                 raise ValidationError(
@@ -134,6 +147,17 @@ class Connection(models.Model):
                 raise ValidationError(
                     self.env._("Use a server profile name with lowercase letters, digits, _ or -.")
                 )
+            journal = conn.journal_id
+            if conn.bank in PROVIDERS:
+                if (
+                    journal.company_id != conn.company_id
+                    or conn.iban
+                    or conn.scheduled
+                    or journal.type != PROVIDERS[conn.bank]
+                    or (journal.currency_id or conn.company_id.currency_id).name != "EUR"
+                ):
+                    raise ValidationError(self.env._("Select the EUR journal for this provider."))
+                continue
             if not iban_check.is_valid(conn.iban):
                 raise ValidationError(self.env._("Provide a valid IBAN on the bank journal."))
             if (
@@ -163,8 +187,15 @@ class Connection(models.Model):
 
     def action_check(self):
         """Queue references only. The transaction finishes before a download can start."""
+        self._require_bank()
         self._acquire()
         self._collect(discover=True)
+
+    def _require_bank(self):
+        if self.bank in PROVIDERS:
+            raise UserError(
+                self.env._("Open the invoice or settlement source for this connection.")
+            )
 
     def _statement_kind(self):
         return KIND
@@ -182,10 +213,12 @@ class Connection(models.Model):
                 {}, allowed_company_ids=[self.company_id.id]
             ).sudo().create(new)
         self._record(
-            self.env._("%(new)s new, %(total)s available.", new=len(new), total=len(refs))
-            if refs
-            else self.env._(
-                "No statements available yet. Check again after the bank's next delivery."
+            (
+                self.env._("%(new)s new, %(total)s available.", new=len(new), total=len(refs))
+                if refs
+                else self.env._(
+                    "No statements available yet. Check again after the bank's next delivery."
+                )
             ),
             last_check=fields.Datetime.now(),
         )
@@ -198,6 +231,7 @@ class Connection(models.Model):
         )
 
     def action_download(self):
+        self._require_bank()
         self._acquire()
         pending = self._pending()
         if not pending:

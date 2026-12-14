@@ -1,0 +1,25 @@
+.o_isecure_setup {
+  background: #f5f7fa;
+  main {
+    max-width: 40rem;
+  }
+  li {
+    color: #526274;
+  }
+  li.active {
+    font-weight: 600;
+    color: #006d72;
+  }
+  label {
+    display: block;
+    margin-bottom: 1rem;
+    font-weight: 500;
+  }
+  input,
+  select {
+    margin-top: 0.25rem;
+  }
+  fieldset {
+    min-width: 0;
+  }
+}

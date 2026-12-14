@@ -12,6 +12,19 @@
 
 These add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
 
+## Guided setup
+
+As an accounting administrator, open **Invoicing → ISECure → ISECure Setup**. This entry point belongs to the shared statement module. Use a secure browser over HTTPS or loopback. A host may disable individual services.
+
+1. Choose the service and an unused EUR journal. For a first test, choose **Bank Simulator · gpgtest**. Select the option to create a simulator journal on success, or have a user with journal and bank account permissions create it first. Use the synthetic IBAN `FI2112345600000785`. For Maventa choose a purchase journal. For MobilePay choose a general journal. Neither provider requires a bank certificate.
+2. Use **Connect existing Data account** if your service is already enrolled. Otherwise register or sign in as Admin, complete the requested verification, and save the new tenant API key in a password manager. Registration alone does not include service activation. Use an authorized Web Services ID and activation code for Nordea or OP. Use the provider's own credentials for Maventa or MobilePay. Select one authorized ledger for MobilePay. Skip enrollment if already configured.
+3. Register a separate Data account for the tenant or use an existing one. Review the company, environment and journal. **Test and connect** checks a listing or provider readiness before saving access. No files are downloaded by this test. Configure the invoice or settlement source separately. Automatic collection stays off.
+4. To change the Data credentials, reopen Setup and choose **Reconnect**. **Disconnect** on a managed connection removes its saved Data access from this database and stops collection. It retains accounting history. Revoke remote credentials separately in ISECure if necessary.
+
+If you receive two codes, enter the newest one. **Verify code** lets you retry a rejected SMS, email or authenticator code on the same screen. **Restart verification** signs in again and may send another code. If you have closed the wizard, sign in as Admin or choose **Connect existing Data account** and check **Finish verification of an existing Data account first**. Use the original API key. Do not register twice.
+
+The browser uses the bundled ISECure JS SDK for interactive Admin login, MFA and enrollment. It sends these directly to the selected ISECure service. Odoo receives only the Data details needed for later work. Use separate passwords. The server encrypts the Data credentials in the database with a locally generated key outside the filestore. Ensure all workers share persistent Odoo data storage and protect and back up the key separately. Database exports alone cannot restore access. Keep HTTP bodies out of logs. This setup does not configure payment authorization, Processing profiles or signing permissions.
+
 ## Practice with supplier invoices and MobilePay
 
 Use an isolated Finnish EUR test company. Practice entries are ordinary accounting records. Keep them out of your real books.
@@ -30,7 +43,7 @@ Each practice dataset contains 28 bank statements, four invoices and 84 pairs of
 
 Set `ISECURE_ENABLE_MAVENTA_READ=yes`, `ISECURE_ENABLE_PRODUCTION=no` and `ISECURE_ENABLE_PAYMENT_UPLOADS=no` on the Odoo server. The journal's Data profile must explicitly list `"providers": ["maventa"]`. Use a Data account with only the required Maventa read permission. Select the matching production journal and bank, enable the connection and Maventa source, and keep scheduled bank downloads off. Use **Maventa bills → Import for review**. This option enables the Maventa reader alone.
 
-## Connect a bank journal
+## Alternative for administrator-managed bank profiles
 
 1. In **Invoicing → Configuration → Journals**, open a EUR bank journal. Set **Bank Account Number** to the IBAN for this company and save the journal.
 2. Ask your Odoo administrator for the **Data profile name** for this bank and journal. The administrator installs the credentials on the server. Keep passwords and API keys out of Odoo.
@@ -60,11 +73,10 @@ Install Docker with Compose v2, Python 3 and OpenSSL. Run from the repository ro
 
 ```sh
 scripts/local test      # No ISECure account needed
-scripts/local init      # Start the demo with a synthetic Finnish IBAN
-scripts/local profile   # Enter dedicated simulator Data credentials
+scripts/local setup     # Fresh isolated Finnish company without a connection
 ```
 
-Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated password file shown by init. Enable the simulator under **Invoicing → ISECure → Bank connections**.
+Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated password file shown by init. Open **Invoicing → ISECure → ISECure Setup**. Use `scripts/local start` to resume. The separate `scripts/local init` and `scripts/local profile` path remains available for demos using an administrator-mounted profile.
 
 - **Statements** — Check for statements, download queued files and review the Statement inbox before importing.
 - **Payments** — On a confirmed SEPA order choose **Prepare for ISECure**. Review each payment and choose **Sign with PGP** on a configured connection. Use **Signing keys** to create, back up or restore your key. External signing remains available. Follow **Payment submissions**. A successful upload alone never posts payments.

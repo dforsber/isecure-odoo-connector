@@ -13,8 +13,10 @@ shell() {
         -d isecure_demo --no-http --addons-path="$addons" --log-level=error
 }
 case "${1:-}" in
-    init)
-        if [ ! -s .local/setup.log ] && [ -z "${SIMULATOR_IBAN:-}" ]; then
+    init|setup)
+        if [ "$1" = setup ]; then
+            SIMULATOR_IBAN=""
+        elif [ ! -s .local/setup.log ] && [ -z "${SIMULATOR_IBAN:-}" ]; then
             printf 'IBAN from your synthetic Bank Simulator fixture: '
             read -r SIMULATOR_IBAN
         fi
@@ -28,8 +30,13 @@ case "${1:-}" in
         fi
         LOCAL_ADMIN_PASSWORD=$(cat .local/admin-password)
         export LOCAL_ADMIN_PASSWORD
-        shell <scripts/setup_demo.py > .local/setup.log
-        grep -q '^BINDING=' .local/setup.log
+        if [ "$1" = setup ]; then
+            shell <scripts/setup_empty.py > .local/empty.log
+            grep -q '^READY' .local/empty.log
+        else
+            shell <scripts/setup_demo.py > .local/setup.log
+            grep -q '^BINDING=' .local/setup.log
+        fi
         docker compose up -d odoo
         printf 'Odoo at http://127.0.0.1:%s/odoo (login admin, password stored in %s/.local/admin-password)\n' "${ODOO_PORT:-18069}" "$PWD"
         ;;
@@ -42,5 +49,5 @@ case "${1:-}" in
     smoke) shell < scripts/smoke.py ;;
     start) docker compose up -d odoo ;;
     stop) docker compose down ;;
-    *) echo "Usage: $0 init|test|profile|smoke|start|stop" >&2; exit 2 ;;
+    *) echo "Usage: $0 setup|init|test|profile|smoke|start|stop" >&2; exit 2 ;;
 esac

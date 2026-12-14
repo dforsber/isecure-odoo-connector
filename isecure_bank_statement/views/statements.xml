@@ -44,11 +44,18 @@
             </form>
         </field>
     </record>
+    <record id="action_setup" model="ir.actions.client">
+        <field name="name">ISECure Setup</field>
+        <field name="tag">isecure.setup</field>
+    </record>
     <record id="view_connection_list" model="ir.ui.view">
         <field name="name">isecure.bank.connection.list</field>
         <field name="model">isecure.bank.connection</field>
         <field name="arch" type="xml">
             <list decoration-muted="not enabled">
+                <header>
+                    <button type="action" name="%(action_setup)d" string="Connect a service" display="always" class="btn-primary"/>
+                </header>
                 <field name="journal_id"/><field name="company_id" groups="base.group_multi_company"/>
                 <field name="bank"/><field name="enabled"/><field name="scheduled"/>
                 <field name="last_check"/><field name="last_date"/><field name="last_result"/>
@@ -61,12 +68,14 @@
         <field name="arch" type="xml">
             <form delete="0" duplicate="0">
                 <header>
-                    <button name="action_check" type="object" class="btn-primary" string="Check for statements" invisible="not enabled or not id"/>
-                    <button name="action_download" type="object" string="Download queued files" invisible="not enabled or not id"/>
+                    <field name="managed" invisible="1"/>
+                    <button name="action_disconnect" type="object" string="Disconnect" invisible="not managed" confirm="Remove the saved Data credentials from Odoo and stop reads? This retains imported records and does not close your ISECure account."/>
+                    <button name="action_check" type="object" class="btn-primary" string="Check for statements" invisible="not enabled or not id or bank in ('maventa','mobilepay')"/>
+                    <button name="action_download" type="object" string="Download queued files" invisible="not enabled or not id or bank in ('maventa','mobilepay')"/>
                 </header>
                 <sheet>
                     <div class="alert alert-info" role="alert" invisible="id">
-                        Select a EUR bank journal and check the IBAN before saving.
+                        For guided connection without a profile name, open <strong>ISECure Setup</strong>. This form is for administrator-installed profiles.
                         The journal, bank, start date and profile cannot be changed afterwards.
                     </div>
                     <group>
@@ -74,7 +83,7 @@
                             <field name="company_id" readonly="id"/>
                             <field name="journal_id" domain="[('company_id','=',company_id),('type','=','bank')]" readonly="id" options="{'no_quick_create': True}"/>
                             <field name="iban" invisible="not iban" force_save="1"/>
-                            <div colspan="2" class="alert alert-warning" role="alert" invisible="not journal_id or iban">
+                            <div colspan="2" class="alert alert-warning" role="alert" invisible="not journal_id or iban or bank in ('maventa','mobilepay')" >
                                 This journal has no IBAN. Open the journal, set <strong>Bank Account Number</strong>,
                                 save it and select the journal again.
                             </div>
@@ -82,7 +91,7 @@
                         </group>
                         <group string="Connection">
                             <field name="bank" readonly="id"/>
-                            <field name="profile" string="Data profile name" placeholder="Name from your administrator" readonly="id"/>
+                            <field name="profile" invisible="managed" string="Data profile name" placeholder="Name from your administrator" readonly="id"/>
                             <field name="profile_status" invisible="1"/>
                             <div colspan="2" class="text-muted" invisible="id">
                                 Your administrator installs the ISECure Data credentials on the server.
@@ -91,13 +100,15 @@
                             <div colspan="2" class="text-danger" role="alert" invisible="profile_status != 'invalid'">
                                 Use 1–48 lowercase letters, digits, hyphens or underscores. Start with a letter or digit.
                             </div>
-                            <div colspan="2" class="alert alert-warning" role="alert" invisible="profile_status != 'missing'">
+                            <div colspan="2" class="alert alert-warning" role="alert" invisible="managed or profile_status != 'missing'">
                                 No matching Data profile. Ask your administrator to check the profile for this company, journal, IBAN and bank.
                             </div>
-                            <div colspan="2" class="text-success" role="status" invisible="profile_status != 'matched'">
+                            <div colspan="2" class="text-success" role="status" invisible="managed or profile_status != 'matched'">
                                 Data profile matches locally. Use Check for statements after enabling access to test the login.
                             </div>
-                            <field name="enabled"/><field name="scheduled" invisible="not enabled"/>
+                            <div class="text-success" invisible="not managed or profile_status != 'matched'">Data account connected.</div>
+                            <div class="text-muted" invisible="not managed or profile_status == 'matched'">Use ISECure Setup to reconnect.</div>
+                            <field name="enabled"/><field name="scheduled" invisible="not enabled or bank in ('maventa','mobilepay')" />
                         </group>
                     </group>
                     <p class="text-muted">ISECure requires a separate paid service or simulator access. Enabling sends Data login details (email and encrypted proof), API key, session token, bank, filters and file references to ISECure. Downloads can mark files as read. Nothing posts without your review.</p>
@@ -128,6 +139,7 @@
         <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Check a bank connection for new statements.</p></field>
     </record>
     <menuitem id="menu_isecure" parent="account.menu_finance" name="ISECure" groups="account.group_account_manager" sequence="18"/>
+    <menuitem id="menu_setup" parent="menu_isecure" action="action_setup" sequence="0"/>
     <menuitem id="menu_inbox" parent="menu_isecure" action="action_statements" sequence="1"/>
     <menuitem id="menu_connections" parent="menu_isecure" action="action_connections" sequence="2"/>
 </odoo>

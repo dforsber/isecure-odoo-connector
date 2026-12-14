@@ -12,6 +12,7 @@ from isecure_client import ApiError, ISECureClient, Mode, ResponseError, Session
 from requests import RequestException
 
 from .camt import KIND, Hold, require
+from .vault import PREFIX
 
 PROFILE = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 TEST = "https://ws-api.test.isecure.fi/v2"
@@ -36,7 +37,10 @@ def read_profile(connection):
     try:
         # A hosting add-on may supply a private provider. Never fall back on provider failure.
         load = getattr(connection, "_load_data_profile", None)
-        settings = load() if load else file_profile(alias)
+        if alias.startswith(PREFIX):
+            settings = connection.env["isecure.data.access"]._read_access(connection)
+        else:
+            settings = load() if load else file_profile(alias)
         binding = {
             "database": connection.env.cr.dbname,
             "company_id": connection.company_id.id,
@@ -74,6 +78,8 @@ def client_for(connection, *, profile=None, provider=None):
         "Install a compatible ISECure Python SDK 2.x.",
     )
     simulator = connection.bank == "simulator"
+    if connection.bank in ("maventa", "mobilepay"):
+        require(provider == connection.bank, "This connection can only read its own provider.")
     require(
         simulator
         or os.environ.get("ISECURE_ENABLE_PRODUCTION") == "yes"
