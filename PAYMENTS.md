@@ -2,7 +2,7 @@
 
 ## Install
 
-Use self-hosted Odoo 19 Community with ISECure Python SDK 2.1.0. Install the pinned wheel with `python -m pip install -r requirements.txt` or rebuild the Docker image with `docker compose build odoo`. Restart Odoo and upgrade both add-ons before preparing new orders.
+Use self-hosted Odoo 19 Community with ISECure Python SDK 2.2.0. Install the pinned wheel with `python -m pip install -r requirements.txt` or rebuild the Docker image with `docker compose build odoo`. Restart Odoo and upgrade both add-ons before preparing new orders.
 The Dockerfile pins the tested OCA sources. The statement module needs the OCA CAMT importer.
 The optional payments module adds OCA Payment Mode, Payment Order, PAIN Base and SEPA Credit Transfer.
 Upgrade the statement module to 19.0.1.1.0 or later before installing the payment module.
@@ -120,6 +120,6 @@ The test checks encrypted export, tampering, failed unlock, browser persistence,
 
 ## Optional large-file delivery
 
-The 2.2 SDK candidate adds encrypted transfers for enabled production banks. Keep `ISECURE_ENCRYPTED_TRANSFERS` unset with SDK 2.1.0. After upgrading the SDK and both modules and confirming bank support, set it to `yes` for the worker. The simulator is excluded. Production and payment permissions remain separate.
+The 2.2 SDK adds encrypted transfers for enabled production banks. Keep `ISECURE_ENCRYPTED_TRANSFERS` unset with SDK 2.1.0. After upgrading the SDK and both modules and confirming bank support, set it to `yes` for the worker. The simulator is excluded. Production and payment permissions remain separate.
 
 Payment XML is limited to 16 MiB. Signing review fetches parts of up to 3 MiB and verifies the reassembled file before signing. Statement and payment reports are limited to 32 MiB. Bank, profile and draft request limits still apply. The model hook `_get_http_session()` may return a fresh Requests session per operation. The connector closes it after logout.

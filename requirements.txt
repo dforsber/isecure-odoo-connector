@@ -1,1 +1,1 @@
-isecure-client @ https://github.com/isecurefi/isecure-py-client/releases/download/v2.1.0/isecure_client-2.1.0-py3-none-any.whl#sha256=a7295f892c9215ebb85e50d1a794157776ae0b9eee6303a8c1c3ba741cd72bbd
+isecure-client @ https://github.com/isecurefi/isecure-py-client/releases/download/v2.2.0/isecure_client-2.2.0-py3-none-any.whl#sha256=33bc70ac79ee54bdcd138561ef3300b6e0d47646888d182005596ed55b38e6ac

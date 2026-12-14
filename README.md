@@ -11,7 +11,7 @@ Both add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure 
 
 ## Try it locally
 
-The Docker image installs the pinned Python SDK 2.1.0 release. See `PAYMENTS.md` for the separate Processing profile and simulator setup.
+The Docker image installs the pinned Python SDK 2.2.0 release. See `PAYMENTS.md` for the separate Processing profile and simulator setup.
 
 Install Docker with Compose v2, Python 3 and OpenSSL. Run from the repository root.
 
