@@ -19,6 +19,11 @@ class Connection(models.Model):
     _check_company_auto = True
     _rec_name = "journal_id"
 
+    def _load_data_profile(self):
+        """Private server hook. All providers go through the same binding checks."""
+        self.ensure_one()
+        return gateway.file_profile(self.profile)
+
     def _get_http_session(self):
         """Optional per-operation Requests session. The gateway closes it after logout."""
         self.ensure_one()
@@ -34,7 +39,20 @@ class Connection(models.Model):
     profile = fields.Char(
         required=True, help="Name of the server-side profile. Never enter a credential here."
     )
-    iban = fields.Char(readonly=True, required=True)
+    iban = fields.Char(
+        string="IBAN",
+        readonly=True,
+        required=True,
+        help="Copied from the selected journal when saved. Change the account on the journal first.",
+    )
+    profile_status = fields.Selection(
+        [
+            ("invalid", "Invalid profile name"),
+            ("missing", "No matching Data profile"),
+            ("matched", "Data profile matched"),
+        ],
+        compute="_compute_profile_status",
+    )
     start_date = fields.Date(
         required=True, help="First permitted booking date after switching importers."
     )
@@ -55,12 +73,45 @@ class Connection(models.Model):
         "UNIQUE(profile)", "A profile can only belong to one connection."
     )
 
+    @api.onchange("journal_id")
+    def _onchange_journal_id(self):
+        # Preview only. create() independently takes the saved snapshot from the journal.
+        self.iban = self.journal_id.bank_account_id.sanitized_acc_number
+
+    @api.depends("profile", "journal_id", "company_id", "bank", "iban")
+    def _compute_profile_status(self):
+        """Check the local binding only. Do not start a session or expose profile contents."""
+        for conn in self:
+            conn.profile_status = False
+            if not conn.profile or not conn.iban or not conn.bank or not conn.journal_id:
+                continue
+            if not gateway.PROFILE.fullmatch(conn.profile):
+                conn.profile_status = "invalid"
+                continue
+            if (
+                conn.company_id not in self.env.companies
+                or conn.journal_id.company_id != conn.company_id
+                or conn.journal_id.bank_account_id.sanitized_acc_number != conn.iban
+            ):
+                continue
+            try:
+                gateway.read_profile(conn)
+            except Hold:
+                conn.profile_status = "missing"
+            else:
+                conn.profile_status = "matched"
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             journal = self.env["account.journal"].browse(vals["journal_id"])
             journal.check_access("read")
-            vals["iban"] = journal.bank_account_id.sanitized_acc_number
+            current = journal.bank_account_id.sanitized_acc_number
+            if vals.get("iban") and vals["iban"] != current:
+                raise ValidationError(
+                    self.env._("The journal IBAN changed. Select the journal again before saving.")
+                )
+            vals["iban"] = current
             if not vals["iban"]:
                 raise ValidationError(
                     self.env._("Set the journal's bank account before connecting.")

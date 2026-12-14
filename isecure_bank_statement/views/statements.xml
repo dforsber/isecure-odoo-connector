@@ -65,24 +65,47 @@
                     <button name="action_download" type="object" string="Download queued files" invisible="not enabled or not id"/>
                 </header>
                 <sheet>
-                    <div class="alert alert-info" role="alert">ISECure requires a separate paid service or simulator access. Enabling sends Data login details (email and encrypted proof), API key, session token, bank, filters and file references to ISECure. Downloads can mark files as read. Nothing posts without your review.</div>
+                    <div class="alert alert-info" role="alert" invisible="id">
+                        Select a EUR bank journal and check the IBAN before saving.
+                        The journal, bank, start date and profile cannot be changed afterwards.
+                    </div>
                     <group>
                         <group string="Bank journal">
                             <field name="company_id" readonly="id"/>
-                            <field name="journal_id" domain="[('company_id','=',company_id),('type','=','bank')]" readonly="id"/>
-                            <field name="iban"/><field name="start_date" readonly="id"/>
+                            <field name="journal_id" domain="[('company_id','=',company_id),('type','=','bank')]" readonly="id" options="{'no_quick_create': True}"/>
+                            <field name="iban" invisible="not iban" force_save="1"/>
+                            <div colspan="2" class="alert alert-warning" role="alert" invisible="not journal_id or iban">
+                                This journal has no IBAN. Open the journal, set <strong>Bank Account Number</strong>,
+                                save it and select the journal again.
+                            </div>
+                            <field name="start_date" readonly="id"/>
                         </group>
                         <group string="Connection">
                             <field name="bank" readonly="id"/>
-                            <field name="profile" placeholder="Server profile name" readonly="id"/>
+                            <field name="profile" string="Data profile name" placeholder="Name from your administrator" readonly="id"/>
+                            <field name="profile_status" invisible="1"/>
+                            <div colspan="2" class="text-muted" invisible="id">
+                                Your administrator installs the ISECure Data credentials on the server.
+                                Enter only the profile name, without .json. Never enter a password or API key here.
+                            </div>
+                            <div colspan="2" class="text-danger" role="alert" invisible="profile_status != 'invalid'">
+                                Use 1–48 lowercase letters, digits, hyphens or underscores. Start with a letter or digit.
+                            </div>
+                            <div colspan="2" class="alert alert-warning" role="alert" invisible="profile_status != 'missing'">
+                                No matching Data profile. Ask your administrator to check the profile for this company, journal, IBAN and bank.
+                            </div>
+                            <div colspan="2" class="text-success" role="status" invisible="profile_status != 'matched'">
+                                Data profile matches locally. Use Check for statements after enabling access to test the login.
+                            </div>
                             <field name="enabled"/><field name="scheduled" invisible="not enabled"/>
                         </group>
                     </group>
-                    <group string="Activity">
+                    <p class="text-muted">ISECure requires a separate paid service or simulator access. Enabling sends Data login details (email and encrypted proof), API key, session token, bank, filters and file references to ISECure. Downloads can mark files as read. Nothing posts without your review.</p>
+                    <group string="Activity" invisible="not id">
                         <field name="last_check"/><field name="last_date"/><field name="last_result"/>
                     </group>
-                    <separator string="Open a file to review its bookings"/>
-                    <field name="file_ids" nolabel="1">
+                    <separator string="Open a file to review its bookings" invisible="not id"/>
+                    <field name="file_ids" nolabel="1" invisible="not id">
                         <list create="0" delete="0">
                             <field name="reference"/><field name="statement_date"/><field name="line_count"/>
                             <field name="closing"/><field name="state" widget="badge" decoration-success="state == 'imported'" decoration-info="state == 'ready'" decoration-warning="state == 'hold'"/>

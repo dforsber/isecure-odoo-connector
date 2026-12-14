@@ -19,17 +19,24 @@ LIVE = "https://ws-api.isecure.fi/v2"
 CREDENTIALS = ("api_key", "company", "email", "name", "password", "phone")
 
 
+def file_profile(alias):
+    """Default server-side provider. Alias validation happens before dispatch."""
+    folder = Path(os.environ["ISECURE_PROFILES"])
+    profile = folder / f"{alias}.json"
+    require(
+        folder.is_absolute() and not profile.stat().st_mode & 0o007,
+        "Store profiles in an absolute, private directory. Remove access for other users.",
+    )
+    return json.loads(profile.read_text(encoding="utf-8"))
+
+
 def read_profile(connection):
     alias = connection.profile
-    require(PROFILE.fullmatch(alias), "Invalid server profile name.")
+    require(isinstance(alias, str) and PROFILE.fullmatch(alias), "Invalid server profile name.")
     try:
-        folder = Path(os.environ["ISECURE_PROFILES"])
-        profile = folder / f"{alias}.json"
-        require(
-            folder.is_absolute() and not profile.stat().st_mode & 0o007,
-            "Store profiles in an absolute, private directory. Remove access for other users.",
-        )
-        settings = json.loads(profile.read_text(encoding="utf-8"))
+        # A hosting add-on may supply a private provider. Never fall back on provider failure.
+        load = getattr(connection, "_load_data_profile", None)
+        settings = load() if load else file_profile(alias)
         binding = {
             "database": connection.env.cr.dbname,
             "company_id": connection.company_id.id,
@@ -38,7 +45,13 @@ def read_profile(connection):
             "bank": connection.bank,
         }
         require(
-            settings["binding"] == binding,
+            isinstance(settings["binding"], dict)
+            and all(
+                isinstance(settings["binding"].get(k), int)
+                and not isinstance(settings["binding"][k], bool)
+                for k in ("company_id", "journal_id")
+            )
+            and settings["binding"] == binding,
             "Profile binding mismatch. Ask the administrator to verify the journal.",
         )
         credentials = {k: settings["data"][k] for k in CREDENTIALS}

@@ -3,8 +3,8 @@ import base64
 from datetime import date
 from unittest.mock import Mock, patch
 
-from odoo.exceptions import AccessError, UserError
-from odoo.tests import TransactionCase, new_test_user, tagged
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import Form, TransactionCase, new_test_user, tagged
 from stdnum import iban
 
 from ..models import camt, gateway
@@ -68,6 +68,76 @@ class TestStatements(TransactionCase):
                 }
             )
         )
+
+    def test_connection_form_previews_only_the_selected_journal_iban(self):
+        blank = self.env["account.journal"].create(
+            {"name": "Unconfigured", "code": "NONE", "type": "bank"}
+        )
+        form = Form(self.conn.browse())
+        self.assertFalse(form.iban)
+        form.journal_id = self.journal.with_user(self.manager)
+        self.assertEqual(form.iban, IBAN)
+        form.journal_id = blank.with_user(self.manager)
+        self.assertFalse(form.iban)
+        form.journal_id = self.journal.with_user(self.manager)
+        self.assertEqual(form.iban, IBAN)
+        form.journal_id = self.journal.with_user(self.manager).browse()
+        self.assertFalse(form.iban)
+        with self.assertRaisesRegex(ValidationError, "journal"):
+            self.conn.create(
+                {"journal_id": blank.id, "iban": IBAN, "profile": "other", "start_date": DAY}
+            )
+
+    def test_connection_form_checks_data_profile_locally_before_save(self):
+        with (
+            patch.object(gateway, "ISECureClient") as client,
+            patch.object(gateway, "read_profile") as read,
+        ):
+            form = Form(self.conn.browse())
+            form.journal_id = self.journal.with_user(self.manager)
+            self.assertFalse(form.profile_status)
+            form.profile = "invalid alias"
+            self.assertEqual(form.profile_status, "invalid")
+            read.assert_not_called()
+            read.side_effect = camt.Hold("Private profile detail")
+            form.profile = "unavailable"
+            self.assertEqual(form.profile_status, "missing")
+            read.side_effect = None
+            read.return_value = {"data": {"password": "do-not-display"}}
+            form.profile = "fixture"
+            self.assertEqual(form.profile_status, "matched")
+            form.journal_id = self.journal.with_user(self.manager).browse()
+            self.assertFalse(form.profile_status)
+            client.assert_not_called()
+
+    def test_server_provider_validates_binding_before_login(self):
+        settings = {
+            "data": dict.fromkeys(gateway.CREDENTIALS, "synthetic"),
+            "binding": {
+                "database": self.env.cr.dbname, "company_id": self.conn.company_id.id,
+                "journal_id": self.journal.id, "iban": IBAN, "bank": "simulator",
+            },
+        }
+        with (
+            patch.object(type(self.conn), "_load_data_profile", return_value=settings) as provider,
+            patch.object(gateway, "file_profile") as file_provider,
+            patch.object(gateway, "ISECureClient") as client,
+        ):
+            self.assertEqual(gateway.read_profile(self.conn), settings)
+            for key, wrong in (("journal_id", True), ("bank", "nordea"), ("iban", "stale")):
+                with patch.dict(settings["binding"], {key: wrong}), self.assertRaises(camt.Hold):
+                    gateway.client_for(self.conn)
+            provider.side_effect = OSError("private provider details")
+            with self.assertRaisesRegex(camt.Hold, "^Data profile unavailable"):
+                gateway.client_for(self.conn)
+            file_provider.assert_not_called()
+            client.assert_not_called()
+
+    def test_journal_snapshot_change_rejected(self):
+        with self.assertRaisesRegex(ValidationError, "IBAN changed"):
+            self.conn.create(
+                {"journal_id": self.journal.id, "iban": "stale", "profile": "other", "start_date": DAY}
+            )
 
     def deliver(self, payload, ref="delivery-1"):
         record = (
@@ -251,6 +321,7 @@ class TestStatements(TransactionCase):
         with (
             TemporaryDirectory() as folder,
             patch.dict(os.environ, ISECURE_PROFILES=folder),
+            patch.object(type(self.conn), "_load_data_profile", side_effect=lambda: gateway.file_profile("fixture")),
             patch.object(gateway, "ISECureClient") as factory,
         ):
             binding = {
