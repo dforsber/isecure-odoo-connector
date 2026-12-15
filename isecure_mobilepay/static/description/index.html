@@ -6,10 +6,16 @@
     <h3>Invoicing → ISECure → MobilePay settlements</h3>
     <p>Use separate accounts for receipts, payout clearing and fees. The importer expects zero opening and closing balances, same-day refunds and at most one payout per ledger per day. Missing pages or inconsistent totals stop the import. Record sales separately.</p>
     <h3>Optional invoice payment links</h3>
+    <p>Use a separate Vipps ePayment agreement for payment links. For a MobilePay connection created with ISECure Setup, an accounting manager can configure merchant access in Odoo.</p>
+    <ol>
+      <li>Open the settlement source, enable invoice links and choose the test or live mode enabled by your host.</li>
+      <li>Enter the sales unit number and save. Choose <strong>Merchant access</strong> and confirm the displayed sales unit and mode.</li>
+      <li>Enter the client ID, client secret and subscription key from the merchant portal over HTTPS. <strong>Verify and save</strong> checks access and encrypts the credentials without creating a payment.</li>
+    </ol>
     <p>Tested with simulated wallet responses. Verify authorization, capture and refund with your own Vipps test merchant before accepting live payments.</p>
     <h3>Requirements</h3>
     <p>Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.3.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
     <h3>Data and permissions</h3>
-    <p>Report requests use your ISECure Data account. Odoo receives ledger identifiers, payout references, dates, transaction amounts, refunds and fees. Optional invoice links require a separate Vipps ePayment agreement and server configuration. Accounting managers can request, capture, cancel and fully refund wallet payments. The merchant sales unit, random reference, amount and return URL go directly to Vipps. Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.</p>
+    <p>Report requests use your ISECure Data account. Odoo receives ledger identifiers, payout references, dates, transaction amounts, refunds and fees. Your host must enable the chosen wallet environment. Accounting managers can request, capture, cancel and fully refund wallet payments. The merchant sales unit, random reference, amount and return URL go directly to Vipps. Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.</p>
   </div>
 </section>

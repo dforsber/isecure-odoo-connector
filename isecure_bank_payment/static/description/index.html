@@ -9,6 +9,15 @@
     <img class="img-fluid w-100" src="payment_submissions.png"
          alt="Odoo payment submissions with amounts, bank statuses and the next step for each order"/>
     <p class="text-muted text-center">Payment submissions in Odoo 19 Community with synthetic data.</p>
+    <h3>Set up an OP or Nordea account</h3>
+    <p>Connect a EUR journal with its IBAN and bank BIC through <strong>ISECure Setup</strong>.
+    The person managing payment settings needs Accounting Manager, Payments and ISECure payment setup access.</p>
+    <ol>
+      <li>Open <strong>ISECure → Bank connections</strong>, select the saved connection and choose <strong>Payment settings</strong>.</li>
+      <li>Enter the existing Processing profile ID for messages, references or both. Add the payment and status file types from the bank agreement.</li>
+      <li>Choose the approved signers, enter their full public key fingerprints and set the signature count. Signers need ISECure payment approval access.</li>
+      <li>Choose <strong>Check profiles</strong>, review the account and revisions, then <strong>Save payment settings</strong>. These steps create no payment.</li>
+    </ol>
     <h3>What happens to each order?</h3>
     <ol>
       <li>Choose <strong>Prepare for ISECure</strong> on a confirmed SEPA order.
