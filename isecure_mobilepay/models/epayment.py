@@ -13,6 +13,45 @@ ORIGINS = {"test": "https://apitest.vipps.no", "live": "https://api.vipps.no"}
 TERMINAL = {"ABORTED": "cancelled", "TERMINATED": "cancelled", "EXPIRED": "expired"}
 
 
+def check_mode(db, msn, mode):
+    if not re.fullmatch(r"[0-9]{4,10}", msn or ""):
+        raise ValueError
+    if (
+        mode not in ORIGINS
+        or (mode == "test" and os.getenv("ISECURE_MOBILEPAY_TEST_DB") != db)
+        or (
+            mode == "live"
+            and (
+                os.getenv("ISECURE_ENABLE_MOBILEPAY_LINKS") != "yes"
+                or os.getenv("ISECURE_ENABLE_PRODUCTION") != "yes"
+            )
+        )
+    ):
+        raise ValueError
+
+
+def check_access(config, mode, msn):
+    # A token confirms API access only. No payment request is made.
+    with requests.Session() as session:
+        session.trust_env = False
+        reply = session.request(
+            "POST",
+            ORIGINS[mode] + "/accesstoken/get",
+            headers={
+                **common_headers(config, msn),
+                "client_id": config["client_id"],
+                "client_secret": config["client_secret"],
+            },
+            timeout=(4, 12),
+            allow_redirects=False,
+        )
+        if reply.status_code != 200 or len(reply.content) > 262144:
+            raise ValueError
+        token = reply.json().get("access_token")
+        if not isinstance(token, str) or not token:
+            raise ValueError
+
+
 def profile(db, company, msn, mode):
     root = Path(os.environ.get("ISECURE_MOBILEPAY_DIR", ""))
     if (
@@ -30,18 +69,7 @@ def profile(db, company, msn, mode):
         for k in ("client_id", "client_secret", "subscription_key", "return_origin")
     ):
         raise ValueError
-    if (
-        mode not in ORIGINS
-        or (mode == "test" and os.getenv("ISECURE_MOBILEPAY_TEST_DB") != db)
-        or (
-            mode == "live"
-            and (
-                os.getenv("ISECURE_ENABLE_MOBILEPAY_LINKS") != "yes"
-                or os.getenv("ISECURE_ENABLE_PRODUCTION") != "yes"
-            )
-        )
-    ):
-        raise ValueError
+    check_mode(db, msn, mode)
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+", config["return_origin"]):
         raise ValueError
     return config
@@ -114,11 +142,7 @@ def status(data, ref, total):
         return (
             "refunded"
             if refunded
-            else "captured"
-            if captured
-            else "cancelled"
-            if cancelled
-            else "authorized"
+            else "captured" if captured else "cancelled" if cancelled else "authorized"
         )
     if any((authorized, captured, refunded, cancelled)):
         raise ValueError
@@ -129,21 +153,25 @@ def status(data, ref, total):
     return TERMINAL[state]
 
 
-def call(config, mode, msn, ref, total, operation):
-    """Use one reference and a deterministic idempotency key per modification."""
-    if not re.fullmatch(r"OD[0-9a-f]{32}", ref) or type(total) is not int or total <= 0:
-        raise ValueError
-    if operation not in {"create", "check", "capture", "cancel", "refund"}:
-        raise ValueError
-    common = {
+def common_headers(config, msn):
+    return {
         "Ocp-Apim-Subscription-Key": config["subscription_key"],
         "Merchant-Serial-Number": msn,
         "Content-Type": "application/json",
         "Vipps-System-Name": "Odoo",
         "Vipps-System-Version": "19.0",
         "Vipps-System-Plugin-Name": "ISECure",
-        "Vipps-System-Plugin-Version": "19.0.1.1.0",
+        "Vipps-System-Plugin-Version": "19.0.1.2.0",
     }
+
+
+def call(config, mode, msn, ref, total, operation):
+    """Use one reference and a deterministic idempotency key per modification."""
+    if not re.fullmatch(r"OD[0-9a-f]{32}", ref) or type(total) is not int or total <= 0:
+        raise ValueError
+    if operation not in {"create", "check", "capture", "cancel", "refund"}:
+        raise ValueError
+    common = common_headers(config, msn)
     with requests.Session() as session:
         session.trust_env = False
 
@@ -214,6 +242,8 @@ def call(config, mode, msn, ref, total, operation):
             )
         result = request("GET", path, headers)
         state = status(result, ref, total)
-        return state, link(result["redirectUrl"]) if state == "open" and result.get(
-            "redirectUrl"
-        ) else False
+        return state, (
+            link(result["redirectUrl"])
+            if state == "open" and result.get("redirectUrl")
+            else False
+        )

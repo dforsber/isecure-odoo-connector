@@ -1,0 +1,52 @@
+<odoo>
+    <record id="payment_settings_on_connection" model="ir.ui.view">
+        <field name="name">isecure.bank.connection.payment.settings</field>
+        <field name="model">isecure.bank.connection</field>
+        <field name="inherit_id" ref="isecure_bank_statement.view_connection_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form/header" position="inside">
+                <button name="action_payment_setup" string="Payment settings" type="object" groups="isecure_bank_payment.group_payment_setup" invisible="not id or not enabled or not managed or bank not in ('nordea','osuuspankki')"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="payment_setup_form" model="ir.ui.view">
+        <field name="name">isecure.payment.setup.form</field>
+        <field name="model">isecure.payment.setup</field>
+        <field name="arch" type="xml">
+            <form string="Payment settings">
+                <field name="checked" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <group><field name="journal_id"/><field name="iban"/></group>
+                <div class="alert alert-info" role="status" invisible="checked">Use existing Processing profiles for this account. Checking retrieves the current revision and confirms the bank, EUR account and BIC. No payment is created.</div>
+                <group string="1. Processing profiles" invisible="checked">
+                    <field name="message_profile" placeholder="For payments with a free-text message"/>
+                    <field name="reference_profile" placeholder="For payments with a Finnish or RF reference"/>
+                </group>
+                <div class="alert alert-success" role="status" invisible="not checked">
+                    <strong>Profiles verified. Review the file types and signers before saving.</strong>
+                    <field name="summary" nolabel="1" class="mb-0"/>
+                </div>
+                <group string="2. File types from your bank agreement">
+                    <field name="upload" required="1" readonly="checked"/>
+                    <field name="feedback" required="1" readonly="checked"/>
+                </group>
+                <separator string="3. Who must approve payments?"/>
+                <p>Copy each public fingerprint from ISECure → Signing keys. Choose users already authorized by the bank agreement. Never enter private keys or passphrases here.</p>
+                <field name="signer_ids" readonly="checked" nolabel="1">
+                    <list editable="bottom">
+                        <field name="user_id" domain="[('share','=',False),('company_ids','in',[parent.company_id])]" options="{'no_create':True,'no_open':True}"/>
+                        <field name="fingerprint" placeholder="40 hexadecimal characters"/>
+                        <field name="mandatory"/>
+                    </list>
+                </field>
+                <group><field name="count" readonly="checked"/></group>
+                <footer>
+                    <button name="action_review" type="object" string="Check profiles" class="btn-primary" invisible="checked"/>
+                    <button name="action_apply" type="object" string="Save payment settings" class="btn-primary" invisible="not checked"/>
+                    <button name="action_edit" type="object" string="Edit" invisible="not checked"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

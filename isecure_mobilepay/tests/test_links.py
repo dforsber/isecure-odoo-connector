@@ -337,3 +337,79 @@ class TestLinks(AccountTestInvoicingCommon):
             file.chmod(0o644)
             with self.assertRaises(ValueError):
                 profile("demo", 1, "123456", "test")
+
+    def test_managed_merchant_credentials_and_stale_tabs(self):
+        import os
+        import tempfile
+        from odoo.addons.isecure_bank_statement.models import gateway, vault
+
+        journal = self.env["account.journal"].create(
+            dict(type="general", name="Managed wallet")
+        )
+        conn = self.env["isecure.bank.connection"].create(
+            dict(
+                journal_id=journal.id,
+                bank="mobilepay",
+                profile=vault.PREFIX + "123456789",
+                enabled=True,
+                start_date="2026-01-01",
+            )
+        )
+        source = self.source.copy(
+            dict(
+                connection_id=conn.id,
+                journal_id=journal.id,
+                merchant_serial="123456",
+                link_mode="test",
+                links_enabled=True,
+                enabled=True,
+            )
+        )
+        self.env["ir.config_parameter"].sudo().set_param(
+            "web.base.url", "https://example.invalid"
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(
+                vault, "tools", type("Tools", (), {"config": {"data_dir": tmp}})
+            ),
+            patch.dict(os.environ, ISECURE_MOBILEPAY_TEST_DB=self.env.cr.dbname),
+        ):
+            access = self.env["isecure.data.access"]
+            access._replace_access(conn, {k: "demo" for k in gateway.CREDENTIALS})
+            view = source.action_merchant_settings()["params"]
+            self.assertFalse(view["saved"])
+            form = dict(
+                revision=view["revision"],
+                client_id="test-id",
+                client_secret="synthetic-secret",
+                subscription_key="fake-key",
+            )
+            with (
+                patch.object(api, "check_access", side_effect=ValueError),
+                self.assertRaises(ValueError),
+            ):
+                source._save_merchant(form)
+            self.assertFalse(source.action_merchant_settings()["params"]["saved"])
+            with patch.object(api, "check_access") as check:
+                source._save_merchant(form)
+                check.assert_called_once()
+            self.assertEqual(
+                source._wallet_profile()["client_secret"], "synthetic-secret"
+            )
+            self.assertNotIn("synthetic-secret", str(source.action_merchant_settings()))
+            self.assertNotIn("synthetic-secret", source._wallet_row().wallet_ciphertext)
+            with self.assertRaises(ValueError):
+                source._save_merchant(form)
+            source.merchant_serial = "123457"
+            with self.assertRaises(ValueError):
+                source._wallet_profile()
+            source.merchant_serial = "123456"
+            source._save_merchant(
+                dict(
+                    revision=source.action_merchant_settings()["params"]["revision"],
+                    remove=True,
+                )
+            )
+            self.assertFalse(source.action_merchant_settings()["params"]["saved"])
+            self.call.assert_not_called()

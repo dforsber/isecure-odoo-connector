@@ -1,4 +1,5 @@
 <odoo>
+    <record id="group_payment_setup" model="res.groups"><field name="name">ISECure payment setup</field></record>
     <record id="group_approver" model="res.groups">
         <field name="name">ISECure payment approval</field>
     </record>

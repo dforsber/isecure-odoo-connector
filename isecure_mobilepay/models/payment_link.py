@@ -203,13 +203,11 @@ class PaymentLink(models.Model):
         ):
             return False
         try:
-            config = epayment.profile(
-                self.env.cr.dbname, self.company_id.id, self.msn, self.mode
-            )
+            config = self.source_id._wallet_profile()
         except (OSError, ValueError, TypeError):
             raise UserError(
                 self.env._(
-                    "Check the server-side MobilePay profile and live access switch."
+                    "Open Merchant access on your MobilePay source and check the service mode."
                 )
             ) from None
         try:

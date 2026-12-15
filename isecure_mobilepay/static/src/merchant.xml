@@ -1,0 +1,25 @@
+<templates xml:space="preserve">
+  <t t-name="isecure_mobilepay.Merchant">
+    <form class="p-4" autocomplete="off" t-on-submit.prevent="save">
+      <h4 t-esc="info.company"/>
+      <p>Sales unit <strong t-esc="info.msn"/> · <strong t-esc="info.mode"/></p>
+      <p t-if="info.mode==='live'" role="alert" class="alert alert-warning">Live merchant. Use the credentials for this sales unit only.</p>
+      <div t-if="state.error" class="alert alert-danger" role="alert">Could not complete the request. Reopen this form and check HTTPS, your credentials and any open payments.</div>
+      <fieldset t-att-disabled="state.busy">
+        <t t-if="!state.remove">
+          <p>Copy these values from your Vipps MobilePay merchant portal. Odoo checks access and stores them encrypted. No payment will be created.</p>
+          <label class="d-block mb-2">Client ID<input required="required" class="form-control" name="client_id" autocomplete="off"/></label>
+          <label class="d-block mb-2">Client secret<input type="password" required="required" class="form-control" name="client_secret" autocomplete="new-password"/></label>
+          <label class="d-block mb-3">Subscription key<input type="password" required="required" class="form-control" name="subscription_key" autocomplete="new-password"/></label>
+          <button type="submit" class="btn btn-primary"><t t-if="info.saved">Verify and replace access</t><t t-else="">Verify and save</t></button>
+          <button type="button" class="btn btn-link" t-if="info.saved" t-on-click="() => this.state.remove = true">Remove access</button>
+        </t>
+        <t t-else="">
+          <p>Remove the encrypted merchant credentials for this source? Resolve outstanding payments first.</p>
+          <button type="submit" class="btn btn-danger">Confirm removal</button>
+        </t>
+        <button class="btn btn-secondary ms-2" type="button" t-on-click="close">Cancel</button>
+      </fieldset>
+    </form>
+  </t>
+</templates>

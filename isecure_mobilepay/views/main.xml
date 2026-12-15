@@ -11,7 +11,7 @@
         <field name="model">isecure.mobilepay.source</field>
         <field name="arch" type="xml">
             <form>
-                <header><button name="action_fetch" type="object" class="btn-primary" string="Import for review" invisible="not enabled or not id"/></header>
+                <header><button name="action_fetch" type="object" class="btn-primary" string="Import for review" invisible="not enabled or not id"/><button type="object" name="action_merchant_settings" string="Merchant access" invisible="not id or not enabled or not links_enabled" groups="account.group_account_manager"/></header>
                 <sheet>
                     <p>The importer creates draft transfers from the sales clearing account. Record sales and VAT separately. Check the fee expense and payout before posting.</p>
                     <group>

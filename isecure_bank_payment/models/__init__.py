@@ -1,1 +1,1 @@
-from . import order, payment, approval, reports, signing
+from . import order, payment, approval, reports, signing, settings

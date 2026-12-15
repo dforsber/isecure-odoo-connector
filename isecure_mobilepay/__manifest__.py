@@ -2,7 +2,7 @@
 {
     "name": "ISECure Vipps MobilePay",
     "summary": "Import Vipps MobilePay funds and fee reports and review net payouts",
-    "version": "19.0.1.1.0",
+    "version": "19.0.1.2.0",
     "description": """
     Pair daily Vipps MobilePay funds and fee reports for each selected ledger. Review the draft journal entry before posting it.
     Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.3.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
@@ -16,6 +16,7 @@
     "license": "AGPL-3",
     "author": "ISECure Oy",
     "depends": ["isecure_reconciliation"],
+    "assets": {"web.assets_backend":["isecure_mobilepay/static/src/merchant.js","isecure_mobilepay/static/src/merchant.xml"]},
     "data": ["security/company.xml", "security/ir.model.access.csv", "views/main.xml", "views/links.xml"],
     "installable": True,
 }

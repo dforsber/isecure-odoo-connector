@@ -20,3 +20,40 @@ class MobilePayReturn(http.Controller):
                 ("Cache-Control", "no-store"),
             ],
         )
+
+    @http.route(
+        "/isecure/mobilepay/merchant",
+        type="http",
+        auth="user",
+        methods=["POST"],
+        csrf=True,
+        sitemap=False,
+    )
+    def merchant(self, **params):
+        from odoo.http import request
+
+        req = request.httprequest
+        saved = False
+        try:
+            if (
+                not req.args
+                and req.content_length
+                and req.content_length < 12000
+                and req.is_secure
+                and req.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
+            ):
+                with request.env.cr.savepoint():
+                    source = (
+                        request.env["isecure.mobilepay.source"]
+                        .browse(int(params["id"]))
+                        .exists()
+                    )
+                    if params.get("remove") == "yes":
+                        params = {"revision": params["revision"], "remove": True}
+                    source._save_merchant(params)
+                    saved = True
+        except Exception:
+            saved = False
+        return request.make_json_response(
+            {"saved": saved}, headers=[("Cache-Control", "no-store")]
+        )

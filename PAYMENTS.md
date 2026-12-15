@@ -48,6 +48,17 @@ Open **Payment submissions → Sign with PGP**. Compare the debit account and ev
 
 The server refuses manual signature pasting for these payments. A policy change stops pending approvals. Previously executed payments can still be posted after a signer change. OCA manages payment orders and accounting. Processing generates the XML. File Exchange transports the approved file and retrieves bank reports.
 
+## Payment settings in Odoo
+
+Use an active OP or Nordea account connected through ISECure Setup. Ask your Odoo administrator to grant the person managing the connection **Accounting Manager**, **Payments** and **ISECure payment setup**. Grant **ISECure payment approval** separately to designated signers who also have Accounting Manager and Payments access.
+
+1. Open the bank connection and choose **Payment settings**. Check the IBAN and make sure the journal’s bank has a BIC.
+2. Enter the existing Processing profile ID for messages, references or both. Copy the two file type labels from your bank agreement.
+3. Add each signer and the full public fingerprint shown in Signing keys. Mark mandatory signers and choose how many distinct signatures the bank requires. Register those public keys through ISECure Admin separately.
+4. Choose **Check profiles**. Review the retrieved revisions, journal and signers. **Save payment settings** verifies them again. It creates no payment. Changing the Data account clears its saved settings. Resolve outstanding submissions before changing policies.
+
+The following server setup is for manually installed connections.
+
 ## Configure Processing
 
 1. Set up a production Data account with Processing access. Use `client.processing().configure_profile(...)` for the bank agreement and debtor settings. Use `list_profiles()` to find existing profiles. Keep each profile ID and revision together. Confirm the debtor IBAN, BIC, bank and currency against the journal.
