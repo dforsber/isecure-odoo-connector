@@ -6,11 +6,15 @@
     <p>The ISECure File Exchange API supports bank statement downloads, payment file uploads,
     Maventa invoice data and Vipps MobilePay reports through one integration.
     <strong>This module imports bank statements.</strong> Install the optional Finnish SEPA Payment
-    Uploads module to submit signed payment orders and follow bank feedback. Maventa and
-    Vipps MobilePay are available directly through the API outside these Odoo modules.</p>
+    Uploads module to submit signed payment orders and follow bank feedback. Separate add-ons import Maventa bills and
+    Vipps MobilePay settlements and match posted entries to bank statements.</p>
     <img class="img-fluid w-100" src="statement_review.png"
          alt="Odoo statement review with six sample bookings, opening and closing balances and the Import to journal button"/>
     <p class="text-muted text-center">Statement review in Odoo 19 Community using sample data.</p>
+    <h3>Connect your first account</h3>
+    <p>Open Invoicing → ISECure → ISECure Setup. Register with ISECure or use an existing account.
+    Save your API key. If two verification messages arrive, use the newest code.
+    Retry a rejected code on the same screen. Restart verification only if a fresh sign-in is needed.</p>
     <h3>From delivery to journal</h3>
     <ol>
       <li>Connect one authorized profile to one company and bank journal.</li>
@@ -21,11 +25,15 @@
     and inconsistent balances require attention. A statement without bookings preserves the
     opening and closing balances without creating artificial transactions.</p>
     <h3>Requirements and scope</h3>
-    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.x and a separately
+    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.2.0 and cryptography and a separately
     provisioned paid ISECure File Exchange service or Bank Simulator access. The add-on itself is
     free. Supports a single EUR statement per camt.053.001.02 file with individual booked
     entries. Tested with Bank Simulator. Qualify your bank profile before live use.</p>
     <h3>Data shared with ISECure</h3>
+    <p>Registration sends your company, name, phone, email and encrypted password to ISECure.
+    The browser submits verification codes and any enrollment details directly to ISECure.
+    Odoo saves only the Data credentials encrypted for later access. Back up the separate
+    encryption key with care. Disconnect removes the saved credentials from this database.</p>
     <p>Enabling the connection authorizes the Data account email, encrypted login proof,
     tenant API key, session token, selected bank, file filters and references to be sent
     to ISECure. Downloading can mark a file read. Validated originals are stored in the

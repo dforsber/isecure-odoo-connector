@@ -6,7 +6,9 @@
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """
     Requires a separate paid ISECure File Exchange service or provisioned Bank
-    Simulator account. Enabling a connection authorizes transmission of the Data
+    Simulator account. Optional setup sends contact and company details, encrypted
+    passwords, verification codes and service enrollment details to ISECure. Odoo
+    stores the Data credentials encrypted after approval. Enabling a connection authorizes transmission of the Data
     account email, encrypted login proof, tenant API key, session token, bank,
     file filters and references to ISECure. Statements return to this database.
     An accountant confirms every journal import. Signed uploads require the separate

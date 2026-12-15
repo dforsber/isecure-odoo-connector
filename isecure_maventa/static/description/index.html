@@ -1,0 +1,13 @@
+<section class="oe_container">
+  <div class="oe_row oe_spaced">
+    <h2 class="oe_slogan">Review bills before posting</h2>
+    <p>Import received Finnish EUR invoices as draft vendor bills. Check supplier and buyer IDs, totals and tax against the original before you post.</p>
+    <img class="img-fluid w-100" src="example.png" alt="Example. Net amount €100.00, VAT · 25.5% €25.50, Draft vendor bill €125.50."/>
+    <h3>Invoicing → ISECure → Maventa bills</h3>
+    <p>Assign a default expense account and purchase tax. For mixed VAT, enter net amounts and taxes from the original invoice. Negative totals create draft credit notes. Handle positive-signed credits manually. The connector does not pay bills.</p>
+    <h3>Requirements</h3>
+    <p>Requires ISECure Reconciliation, Finnish Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
+    <h3>Data and permissions</h3>
+    <p>Invoice requests use your ISECure Data account. Odoo receives supplier and buyer identifiers, invoice numbers, dates, references and totals. No line-level VAT breakdown is supplied. Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.</p>
+  </div>
+</section>
