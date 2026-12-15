@@ -22,6 +22,11 @@
                         <field name="auto_match" help="Match only posted moves when importing a bank statement. Ambiguous or partial matches remain open."/>
                         <field name="enabled"/>
                     </group>
+                    <group string="Invoice payments">
+                        <field name="links_enabled"/>
+                        <field name="link_mode" invisible="not links_enabled"/>
+                        <field name="merchant_serial" invisible="not links_enabled" required="links_enabled"/>
+                    </group>
                     <p>Enabling access permits downloads through the bound ISECure Data account. Only select a practice journal when using the simulator.</p>
                 </sheet>
             </form>

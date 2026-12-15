@@ -1,0 +1,56 @@
+<odoo>
+    <record id="prepare_form" model="ir.ui.view">
+        <field name="name">isecure.vero.prepare.form</field><field name="model">isecure.vero.prepare</field>
+        <field name="arch" type="xml">
+            <form>
+                <p>Only for synthetic books. Check the Finnish chart, VAT tags and filing frequency. Corrections replace all figures.</p>
+                <group>
+                    <field name="previous_id" readonly="1" force_save="1" invisible="not previous_id"/>
+                    <field name="period_end" readonly="previous_id" force_save="1"/><field name="frequency" readonly="previous_id" force_save="1"/>
+                    <field name="no_activity"/><field name="reason" invisible="not previous_id" required="previous_id"/>
+                </group>
+                <footer><button name="action_prepare" type="object" string="Prepare for review" class="btn-primary"/><button special="cancel" string="Cancel"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="return_list" model="ir.ui.view">
+        <field name="name">isecure.vero.return.list</field><field name="model">isecure.vero.return</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="company_id"/><field name="period_start"/><field name="period_end"/><field name="net"/><field name="state"/><field name="receipt_id"/><field name="issue"/>
+            </list>
+        </field>
+    </record>
+    <record id="return_form" model="ir.ui.view">
+        <field name="name">isecure.vero.return.form</field><field name="model">isecure.vero.return</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_approve" type="object" string="Approve figures" invisible="state != 'review'" confirm="Approve the complete test VAT return shown below?"/>
+                    <button name="action_submit" type="object" string="Submit to Vero test" invisible="state not in ('approved','queued')" confirm="Send the approved synthetic return to Vero test after saving?"/>
+                    <button name="action_verify" type="object" string="Check filed return" invisible="state not in ('received','unknown')"/>
+                    <button name="action_correct" type="object" string="Prepare correction" invisible="state != 'verified'"/>
+                    <button name="action_discard" type="object" string="Discard" invisible="state not in ('review','approved','queued')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">Test service only. Check each amount against the VAT report. Reopen after submission to view the result.</div>
+                    <field name="issue" invisible="not issue"/>
+                    <group>
+                        <group><field name="company_id"/><field name="business_id"/><field name="period_start"/><field name="period_end"/><field name="frequency"/><field name="net"/><field name="no_activity"/></group>
+                        <group><field name="prepared_by"/><field name="approved_by"/><field name="approved_at"/><field name="previous_id"/><field name="reason"/><field name="receipt_id"/><field name="accepted_at"/><field name="checked_at"/></group>
+                    </group>
+                    <field name="payload"/><field name="digest"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="prepare_action" model="ir.actions.act_window">
+        <field name="name">Prepare test VAT</field><field name="res_model">isecure.vero.prepare</field><field name="view_mode">form</field><field name="target">new</field>
+    </record>
+    <record id="returns_action" model="ir.actions.act_window">
+        <field name="name">Vero test returns</field><field name="res_model">isecure.vero.return</field><field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="prepare_menu" parent="isecure_bank_statement.menu_isecure" action="prepare_action" sequence="50"/>
+    <menuitem id="returns_menu" parent="isecure_bank_statement.menu_isecure" action="returns_action" sequence="51"/>
+</odoo>

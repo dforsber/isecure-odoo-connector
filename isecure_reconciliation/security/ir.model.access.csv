@@ -1,2 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_manager,isecure.provider.entry managers,model_isecure_provider_entry,account.group_account_manager,1,0,0,0
+access_allocation,allocation manager,model_isecure_allocation,account.group_account_manager,1,1,1,1
+access_allocation_part,allocation part manager,model_isecure_allocation_part,account.group_account_manager,1,1,1,1

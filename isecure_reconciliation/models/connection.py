@@ -236,6 +236,9 @@ class Connection(models.Model):
         ):
             rows[receipt.payment_ref].append(receipt)
         lines = defaultdict(list)
+        eligible = self.file_ids.filtered(
+            lambda f: f.state == "imported" and not f.conflict_digest and f.posted_identity
+        ).statement_id
         for line in self.file_ids.statement_id.line_ids:
             if line.isecure_creditor_ref:
                 lines[line.isecure_creditor_ref].append(line)
@@ -245,7 +248,7 @@ class Connection(models.Model):
                 continue
             entry = rows[key][0]
             line = items[0]
-            if entry.provider not in providers or line.is_reconciled:
+            if entry.provider not in providers or line.is_reconciled or line.statement_id not in eligible:
                 continue
             move = entry.move_id
             if (

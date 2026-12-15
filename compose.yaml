@@ -34,6 +34,7 @@ services:
       - ./isecure_reconciliation:/mnt/extra-addons/isecure_reconciliation:ro
       - ./isecure_maventa:/mnt/extra-addons/isecure_maventa:ro
       - ./isecure_mobilepay:/mnt/extra-addons/isecure_mobilepay:ro
+      - ./isecure_vero:/mnt/extra-addons/isecure_vero:ro
       - ./.local/secrets:/run/isecure:ro
 volumes:
   pg:

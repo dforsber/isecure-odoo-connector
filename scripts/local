@@ -42,8 +42,8 @@ case "${1:-}" in
         ;;
     test)
         docker compose run --rm -T odoo odoo -d isecure_test --addons-path="$addons" \
-            -i isecure_bank_statement,isecure_bank_payment,isecure_reconciliation,isecure_maventa,isecure_mobilepay -u isecure_bank_statement,isecure_bank_payment,isecure_reconciliation,isecure_maventa,isecure_mobilepay --stop-after-init --without-demo \
-            --test-tags /isecure_bank_statement,/isecure_bank_payment,/isecure_reconciliation,/isecure_maventa,/isecure_mobilepay
+            -i isecure_bank_statement,isecure_bank_payment,isecure_reconciliation,isecure_maventa,isecure_mobilepay,isecure_vero -u isecure_bank_statement,isecure_bank_payment,isecure_reconciliation,isecure_maventa,isecure_mobilepay,isecure_vero --stop-after-init --without-demo \
+            --test-tags /isecure_bank_statement,/isecure_bank_payment,/isecure_reconciliation,/isecure_maventa,/isecure_mobilepay,/isecure_vero
         ;;
     profile) python3 scripts/profile.py ;;
     smoke) shell < scripts/smoke.py ;;

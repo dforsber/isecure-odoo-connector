@@ -500,6 +500,36 @@ class TestPayment(AccountTestInvoicingCommon):
         item.sudo()._apply(self.conn, "wrong-count", invalid)
         self.assertEqual(item.state, "review")
 
+    def test_scheduled_submission_persists_attempt_before_transport_and_never_requeues(self):
+        from requests.exceptions import Timeout
+
+        item = self.prepare().sudo()
+        item.write({"state": "queued", "approved_by": self.env.uid, "signatures": "test"})
+        sequence = []
+
+        def progress(done):
+            sequence.append((done, item.state))
+            return 60
+
+        def lost(*args, **kwargs):
+            self.assertEqual(sequence, [(0, "unknown")])
+            self.assertTrue(item.attempted_at)
+            raise Timeout()
+
+        with (
+            patch.object(type(self.env["ir.cron"]), "_commit_progress", side_effect=progress),
+            patch.object(gateway, "client_for") as make,
+            patch.object(sepa, "signatures", return_value=["detached"]),
+        ):
+            client = make.return_value
+            client.upload_file_bytes.side_effect = lost
+            item._cron_send()
+            item._cron_send()
+            self.assertEqual(sequence, [(0, "unknown"), (1, "unknown")])
+            client.upload_file_bytes.assert_called_once()
+            self.assertFalse(item.signatures)
+            self.assertEqual(item.state, "unknown")
+
     def test_inline_feedback_and_idempotent_collection(self):
         item = self.prepare().sudo()
         item.write({"state": "queued", "approved_by": self.env.uid, "signatures": "test"})
@@ -645,6 +675,21 @@ class TestPayment(AccountTestInvoicingCommon):
         self.assertEqual(item.receipt, content)
         self.assertFalse(item.reports)
 
+    def test_scheduled_feedback_is_read_only_and_respects_disabled_connections(self):
+        item = self.attempted()
+        with patch.object(gateway, "client_for") as make:
+            client = make.return_value
+            client.list_files.return_value = {"data": {"ResponseCode": "01"}}
+            self.conn.enabled = False
+            item._cron_feedback()
+            make.assert_not_called()
+            self.conn.enabled = True
+            item._cron_feedback()
+            self.assertTrue(self.conn.feedback_polled_at)
+            self.assertIn("Access refused", item.last_check)
+            self.assertEqual(item.state, "sent")
+            client.upload_file_bytes.assert_not_called()
+
     def test_denied_collection_and_wrong_profile_preserve_state(self):
         item = self.attempted()
         with patch.object(gateway, "client_for") as make:
@@ -756,7 +801,11 @@ class TestPayment(AccountTestInvoicingCommon):
                     item.signing_part(first["digest"], n) for n in range(1, first["parts"])
                 ]
                 self.assertEqual(base64.b64decode("".join(parts), validate=True), data)
-                for digest, index in [("changed", 1), (first["digest"], first["parts"]), (first["digest"], -1)]:
+                for digest, index in [
+                    ("changed", 1),
+                    (first["digest"], first["parts"]),
+                    (first["digest"], -1),
+                ]:
                     with self.assertRaises(UserError):
                         item.signing_part(digest, index)
 
