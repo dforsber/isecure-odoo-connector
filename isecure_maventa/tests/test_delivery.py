@@ -12,6 +12,7 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 from ..models import outgoing, ubl
+from ..models.connection import bill
 
 COMPANY = "123e4567-e89b-42d3-a456-426614174000"
 
@@ -90,11 +91,12 @@ class TestMaventaDelivery(AccountTestInvoicingCommon):
             patch.object(gateway, "session")
         ).return_value.__enter__.return_value
 
-    def invoice(self, kind="out_invoice"):
+    def invoice(self, kind="out_invoice", original=None):
         invoice = self.env["account.move"].create(
             {
                 "partner_id": self.partner_a.id,
                 "move_type": kind,
+                "reversed_entry_id": original.id if original else False,
                 "invoice_date": fields.Date.today(),
                 "partner_bank_id": self.seller_bank.id,
                 "payment_reference": "8700042001",
@@ -441,3 +443,62 @@ class TestMaventaDelivery(AccountTestInvoicingCommon):
         self.source._cron_bills()
         self.assertEqual(self.env["account.move"].search_count(domain), 1)
         self.assertEqual(self.source.outstanding_issues, 0)
+
+    def test_internal_stage_credit_with_zero_payable(self):
+        original = self.invoice()
+        credit = self.invoice("out_refund", original)
+        self.assertEqual(credit.amount_residual, 0)
+        xml = base64.b64decode(self.preview(credit).xml)
+        self.assertEqual(ubl.reference_credit(xml, original.name), xml)
+        with self.assertRaises(ValueError):
+            ubl.reference_credit(xml, "OTHER")
+        meta = {
+            "id": COMPANY,
+            "date": credit.invoice_date.isoformat(),
+            "date_due": None,
+            "number": credit.name,
+            "currency": "EUR",
+            "reference": "8700042001",
+            "source_format": "PEPPOLBIS30",
+            "origin": "INTERNAL",
+            "status": "DELIVERED",
+            "sum": credit.amount_tax,
+            "sum_tax": 0,
+            "sender": {"country": "FI", "bid": "FI12345671"},
+            "recipient": {"country": "FI", "bid": "FI23456780"},
+        }
+        raw = json.dumps(meta).encode()
+        with self.assertRaises(ValueError):
+            bill(raw)
+        _, number, issued, _, net, gross, _, seller, buyer = bill(raw, xml)
+        self.assertEqual((seller, buyer), ("1234567-1", "2345678-0"))
+        self.assertEqual((net, gross), (-10000, -11500))
+        root = ubl.document(xml, number, issued, net, gross)
+        self.assertEqual(
+            ubl.value(root, "a:BillingReference/a:InvoiceDocumentReference/b:ID"), original.name
+        )
+        for changes in (
+            {"origin": "OTHER"},
+            {"sum": credit.amount_tax + 0.01},
+            {"source_format": "FINVOICE30"},
+        ):
+            with self.assertRaises(ValueError):
+                bill(json.dumps(dict(meta, **changes)).encode(), xml)
+        for element, replacement in [
+            ("a:LegalMonetaryTotal/b:PrepaidAmount", "114.99"),
+            ("a:LegalMonetaryTotal/b:PayableAmount", "0.01"),
+            ("a:BillingReference/a:InvoiceDocumentReference/b:ID", credit.name),
+            ("a:TaxTotal/b:TaxAmount", "0.00"),
+        ]:
+            doc = ubl._parse(xml)
+            ubl.one(doc, element).text = replacement
+            with self.assertRaises(ValueError):
+                bill(raw, ubl.etree.tostring(doc))
+
+    def test_refuse_new_billing_reference_on_sales_invoice(self):
+        move = self.invoice()
+        xml = base64.b64decode(self.preview(move).xml)
+        with self.assertRaises(ValueError):
+            ubl.reference_credit(xml, "incorrect")
+        with self.assertRaises(ValueError):
+            ubl.offset_totals(xml, 1500)

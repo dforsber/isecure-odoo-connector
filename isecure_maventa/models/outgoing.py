@@ -7,12 +7,12 @@ from hashlib import sha256
 from uuid import UUID, uuid4
 
 from isecure_client import ISECureClient
-from stdnum import iban
 from odoo import api, fields, models
-from odoo.addons.isecure_reconciliation.models.connection import reference
 from odoo.addons.isecure_bank_statement.models import gateway
 from odoo.addons.isecure_bank_statement.models.camt import Hold
+from odoo.addons.isecure_reconciliation.models.connection import reference
 from odoo.exceptions import UserError
+from stdnum import iban
 
 from . import ubl
 
@@ -111,6 +111,17 @@ class AccountMove(models.Model):
                 or str(UUID(source.sender_uuid)) != source.sender_uuid
             ):
                 raise ValueError
+            if sign < 0 and self.reversed_entry_id:
+                original = self.reversed_entry_id
+                if (
+                    original.move_type != "out_invoice"
+                    or original.state != "posted"
+                    or original.company_id != self.company_id
+                    or original.commercial_partner_id != partner
+                    or original.currency_id != self.currency_id
+                ):
+                    raise ValueError
+                xml = ubl.reference_credit(xml, original.name)
             root = ubl.document(
                 xml,
                 self.name,

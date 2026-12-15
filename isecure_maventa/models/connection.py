@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import re
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -19,12 +20,35 @@ from . import ubl
 KIND = "MAVENTA_INVOICE_JSON_V1"
 
 
-def bill(raw):
+def _business_id(identifier):
+    """Peppol metadata can use the Finnish VAT form instead of the registry form."""
+    if not isinstance(identifier, str):
+        raise ValueError
+    if re.fullmatch(r"FI[0-9]{8}", identifier):
+        return identifier[2:9] + "-" + identifier[9]
+    return identifier
+
+
+def _offset_candidate(obj):
+    return (
+        obj.get("source_format") == "PEPPOLBIS30"
+        and obj.get("origin") == "INTERNAL"
+        and obj.get("date_due") in (None, "")
+        and money(obj["sum_tax"]) == 0
+        and money(obj["sum"]) > 0
+    )
+
+
+def bill(raw, xml=None):
     obj = decode(raw)
     key = str(UUID(obj["id"]))
     number = obj["number"]
     issued = date.fromisoformat(obj["date"])
     net, gross = money(obj["sum"]), money(obj["sum_tax"])
+    if xml is not None and _offset_candidate(obj):
+        net, gross = ubl.offset_totals(xml, net)
+    if net >= 0 and not isinstance(obj.get("date_due"), str):
+        raise ValueError
     due = (
         issued
         if net < 0 and obj.get("date_due") in (None, "")
@@ -54,8 +78,8 @@ def bill(raw):
         net,
         gross,
         ref,
-        obj["sender"]["bid"],
-        obj["recipient"]["bid"],
+        _business_id(obj["sender"]["bid"]),
+        _business_id(obj["recipient"]["bid"]),
     )
 
 
@@ -177,7 +201,13 @@ class Maventa(models.Model):
 
     def _details(self, client, ref, raw):
         try:
-            identity, _, issued, *_ = bill(raw)
+            obj = decode(raw)
+            if _offset_candidate(obj):
+                # Defer amount checks until the original CreditNote is available.
+                identity = str(UUID(obj["id"]))
+                issued = date.fromisoformat(obj["date"])
+            else:
+                identity, _, issued, *_ = bill(raw)
         except (
             KeyError,
             ValueError,
@@ -268,7 +298,7 @@ class Maventa(models.Model):
         lines = []
         for name, cents, rate in ubl.details(root, net):
             taxes = self.purchase_tax_ids.filtered(
-                lambda t: valid_tax(t) and Decimal(str(t.amount)) == rate
+                lambda t, expected=rate: valid_tax(t) and Decimal(str(t.amount)) == expected
             )
             if len(taxes) != 1:
                 raise UserError(
@@ -288,7 +318,7 @@ class Maventa(models.Model):
         return lines
 
     def _import_bill(self, raw, xml=None):
-        key, number, issued, due, net, gross, ref, bid, buyer = bill(raw)
+        key, number, issued, due, net, gross, ref, bid, buyer = bill(raw, xml)
         digest = sha256(raw).hexdigest()
         if not isinstance(bid, str) or not bid.strip() or buyer != self.buyer_bid or bid == buyer:
             raise ValueError

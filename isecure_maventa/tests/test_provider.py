@@ -62,3 +62,15 @@ class TestBills(TransactionCase):
         ]:
             with self.subTest(net=net, gross=gross), self.assertRaises(ValueError):
                 bill(json.dumps(dict(self.invoice(), sum=net, sum_tax=gross)).encode())
+
+    def test_peppol_vat_identifiers(self):
+        doc = self.invoice()
+        doc["sender"]["bid"] = "FI12345671"
+        doc["recipient"]["bid"] = "FI23456780"
+        self.assertEqual(bill(json.dumps(doc).encode())[-2:], ("1234567-1", "2345678-0"))
+        for other in ("FI1234567", "SE12345671", "FI12345671X", "SIM-SELLER", "1234567-1"):
+            doc["sender"]["bid"] = other
+            self.assertEqual(bill(json.dumps(doc).encode())[-2], other)
+        doc["sender"]["bid"] = True
+        with self.assertRaises(ValueError):
+            bill(json.dumps(doc).encode())

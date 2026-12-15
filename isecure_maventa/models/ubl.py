@@ -3,10 +3,9 @@
 
 import base64
 import re
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
-
 from odoo.addons.isecure_reconciliation.models.connection import money
 
 NS = {
@@ -52,7 +51,66 @@ def address(root, side, bid):
     return "0216:" + field.text
 
 
-def document(xml, number, issued, net, gross):
+def reference_credit(xml, original):
+    """Preserve the original invoice number on a linked Odoo credit note."""
+    if not original or not 0 < len(xml) <= LIMIT or b"<!DOCTYPE" in xml:
+        raise ValueError
+    root = _parse(xml)
+    if root.tag != "{urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2}CreditNote":
+        raise ValueError
+    if root.findall("a:BillingReference", NS):
+        if value(root, "a:BillingReference/a:InvoiceDocumentReference/b:ID") != original:
+            raise ValueError
+        return xml
+    ref = etree.Element("{%s}BillingReference" % NS["a"])
+    document = etree.SubElement(ref, "{%s}InvoiceDocumentReference" % NS["a"])
+    etree.SubElement(document, "{%s}ID" % NS["b"]).text = original
+    before = next(
+        (
+            child
+            for child in root
+            if child.tag
+            in {
+                "{%s}%s" % (NS["a"], name)
+                for name in (
+                    "DespatchDocumentReference",
+                    "ReceiptDocumentReference",
+                    "ContractDocumentReference",
+                    "AdditionalDocumentReference",
+                    "AccountingSupplierParty",
+                )
+            }
+        ),
+        None,
+    )
+    if before is None:
+        raise ValueError
+    before.addprevious(ref)
+    return etree.tostring(root, encoding="UTF-8", xml_declaration=True)
+
+
+def _check_payable(root, gross):
+    totals = "a:LegalMonetaryTotal/"
+    payable = amount(root, totals + "b:PayableAmount")
+    prepaid = (
+        amount(root, totals + "b:PrepaidAmount")
+        if root.findall(totals + "b:PrepaidAmount", NS)
+        else 0
+    )
+    if root.findall(totals + "b:PayableRoundingAmount", NS) and amount(
+        root, totals + "b:PayableRoundingAmount"
+    ):
+        raise ValueError
+    if payable == abs(gross) and not prepaid:
+        return
+    # Odoo has already reconciled a full reversal against the original invoice.
+    # No cash is due, but the gross credit still belongs in the VAT and bill totals.
+    if gross >= 0 or payable or prepaid != -gross:
+        raise ValueError
+    value(root, "a:BillingReference/a:InvoiceDocumentReference/b:ID")
+
+
+def _parse(xml):
     if not 0 < len(xml) <= LIMIT or b"<!DOCTYPE" in xml:
         raise ValueError
     try:
@@ -61,19 +119,44 @@ def document(xml, number, issued, net, gross):
         )
     except etree.XMLSyntaxError:
         raise ValueError from None
+    if root.getroottree().docinfo.doctype:
+        raise ValueError
+    return root
+
+
+def offset_totals(xml, reported_tax):
+    """For fully offset credits Stage reports VAT as sum and zero cash as sum_tax."""
+    root = _parse(xml)
+    total = "a:LegalMonetaryTotal/"
+    net = amount(root, total + "b:TaxExclusiveAmount")
+    gross = amount(root, total + "b:TaxInclusiveAmount")
+    if (
+        root.tag != "{urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2}CreditNote"
+        or not net
+        or gross - net != reported_tax
+        or amount(root, total + "b:PayableAmount") != 0
+        or amount(root, "a:TaxTotal/b:TaxAmount") != reported_tax
+        or value(root, "a:BillingReference/a:InvoiceDocumentReference/b:ID") == value(root, "b:ID")
+    ):
+        raise ValueError
+    _check_payable(root, -gross)
+    return -net, -gross
+
+
+def document(xml, number, issued, net, gross):
+    root = _parse(xml)
     kind = "CreditNote" if net < 0 else "Invoice"
     if (
-        root.getroottree().docinfo.doctype
-        or root.tag != f"{{urn:oasis:names:specification:ubl:schema:xsd:{kind}-2}}{kind}"
+        root.tag != f"{{urn:oasis:names:specification:ubl:schema:xsd:{kind}-2}}{kind}"
         or value(root, "b:ID") != number
         or value(root, "b:IssueDate") != issued.isoformat()
         or value(root, "b:DocumentCurrencyCode") != "EUR"
         or amount(root, "a:LegalMonetaryTotal/b:TaxExclusiveAmount") != abs(net)
         or amount(root, "a:LegalMonetaryTotal/b:TaxInclusiveAmount") != abs(gross)
-        or amount(root, "a:LegalMonetaryTotal/b:PayableAmount") != abs(gross)
         or amount(root, "a:TaxTotal/b:TaxAmount") != abs(gross) - abs(net)
     ):
         raise ValueError
+    _check_payable(root, gross)
     return root
 
 
