@@ -143,6 +143,18 @@ def offset_totals(xml, reported_tax):
     return -net, -gross
 
 
+def internal_number(xml, summary):
+    full = one(_parse(xml), "b:ID").text
+    if (
+        len(full) > 128
+        or full[:20] != summary
+        or full.strip() != full
+        or not full.isprintable()
+    ):
+        raise ValueError
+    return full
+
+
 def document(xml, number, issued, net, gross):
     root = _parse(xml)
     kind = "CreditNote" if net < 0 else "Invoice"

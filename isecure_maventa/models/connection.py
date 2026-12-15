@@ -70,6 +70,16 @@ def bill(raw, xml=None):
         or key != obj["id"]
     ):
         raise ValueError
+    # Internal Maventa summaries project long UBL IDs to 20 characters.
+    # The same provider UUID selects both files. Use the full ID for duplicate
+    # detection and the draft, with the usual UBL and counterparty checks below.
+    if (
+        xml is not None
+        and len(number) == 20
+        and obj.get("origin") == "INTERNAL"
+        and obj.get("source_format") == "PEPPOLBIS30"
+    ):
+        number = ubl.internal_number(xml, number)
     return (
         key,
         number,

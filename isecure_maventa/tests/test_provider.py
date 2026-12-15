@@ -74,3 +74,24 @@ class TestBills(TransactionCase):
         doc["sender"]["bid"] = True
         with self.assertRaises(ValueError):
             bill(json.dumps(doc).encode())
+
+    def test_internal_summary_preserves_distinct_long_ubl_ids(self):
+        prefix = "12345678901234567890"
+        item = dict(self.invoice(), origin="INTERNAL", source_format="PEPPOLBIS30", number=prefix)
+
+        def parse(full_id, **override):
+            xml = (
+                '<Invoice xmlns:b="urn:oasis:names:specification:ubl:schema:xsd:'
+                f'CommonBasicComponents-2"><b:ID>{full_id}</b:ID></Invoice>'
+            )
+            return bill(json.dumps(dict(item, **override)).encode(), xml.encode())[1]
+
+        for suffix in ("", "A", "B", "x" * 108):
+            self.assertEqual(parse(prefix + suffix), prefix + suffix)
+        for bad in ("A" + prefix, prefix[:-1], prefix + " ", prefix + "x" * 109):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        self.assertEqual(parse(prefix + "1", origin="OTHER"), prefix)
+        self.assertEqual(parse(prefix + "1", source_format="OTHER"), prefix)
+        self.assertEqual(parse(prefix + "1", number=prefix[:19]), prefix[:19])
+        self.assertEqual(bill(json.dumps(item).encode())[1], prefix)
