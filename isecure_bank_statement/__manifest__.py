@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
-    "name": "Finnish Bank Statements",
-    "version": "19.0.1.6.0",
+    "name": "ISECure Bank Statements",
+    "version": "19.0.1.6.1",
     "category": "Accounting/Accounting",
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """
@@ -12,12 +12,12 @@
     account email, encrypted login proof, tenant API key, session token, bank,
     file filters and references to ISECure. Statements return to this database.
     An accountant confirms every journal import. Signed uploads require the separate
-    Finnish SEPA Payment Uploads add-on.
+    ISECure Payment Uploads add-on.
     """,
     "author": "ISECure Oy",
     "support": "support@isecure.fi",
     "license": "AGPL-3",
-    "images": ["static/description/statement_review.png"],
+    "images": ["static/description/example.png"],
     "depends": ["account_statement_import_camt"],
     "external_dependencies": {"python": ["isecure_client", "cryptography"]},
     "data": [

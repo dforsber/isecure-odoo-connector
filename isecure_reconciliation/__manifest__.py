@@ -2,10 +2,10 @@
 {
     "name": "ISECure Reconciliation",
     "summary": "Match reviewed provider postings to Finnish bank references",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.0.1",
     "description": """
     Compare imported Finnish EUR statement lines with posted provider entries. Open the bank connection and choose Match posted provider entries, or enable matching at import.
-    Requires Finnish Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
+    Requires ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
     Matching runs inside Odoo. It uses references, dates, amounts and posted entries. Optional practice imports request synthetic documents from the ISECure Bank Simulator.
     Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.
     """,

@@ -1,13 +1,11 @@
 <section class="oe_container">
   <div class="oe_row oe_spaced">
-    <h2 class="oe_slogan">Finnish bank statements in Odoo</h2>
-    <p class="oe_mt32">Review EUR bank statements in Odoo and approve each import into your
-    bank journal. Reconciliation stays with your accounting team.</p>
-    <p>The ISECure File Exchange API supports bank statement downloads, payment file uploads,
-    Maventa invoice data and Vipps MobilePay reports through one integration.
-    <strong>This module imports bank statements.</strong> Install the optional Finnish SEPA Payment
-    Uploads module to submit signed payment orders and follow bank feedback. Separate add-ons import Maventa bills and
-    Vipps MobilePay settlements and match posted entries to bank statements.</p>
+    <h2 class="oe_slogan">Review Finnish bank statements before import</h2>
+    <p>Download EUR statements through ISECure File Exchange and verify the bookings and balances
+    before importing them into your bank journal.</p>
+    <img class="img-fluid w-100" src="example.png"
+         alt="Example. An opening balance of €1,000.00 plus a €125.50 MobilePay payout minus €200.00 in SEPA payments leaves €925.50."/>
+    <h3>Check the statement in Odoo</h3>
     <img class="img-fluid w-100" src="statement_review.png"
          alt="Odoo statement review with six sample bookings, opening and closing balances and the Import to journal button"/>
     <p class="text-muted text-center">Statement review in Odoo 19 Community using sample data.</p>
@@ -24,9 +22,12 @@
     <p>A repeated delivery creates no additional bookings. Changed files, account mismatches
     and inconsistent balances require attention. A statement without bookings preserves the
     opening and closing balances without creating artificial transactions.</p>
+    <p>For signed SEPA orders, install ISECure Payment Uploads. ISECure Maventa and
+    ISECure Vipps MobilePay import bills and settlements. ISECure Reconciliation
+    matches posted entries to statement lines.</p>
     <h3>Requirements and scope</h3>
-    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.2.0 and cryptography and a separately
-    provisioned paid ISECure File Exchange service or Bank Simulator access. The add-on itself is
+    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.2.0 and cryptography are required.
+    Use a paid ISECure File Exchange subscription or a provisioned Bank Simulator account. The add-on itself is
     free. Supports a single EUR statement per camt.053.001.02 file with individual booked
     entries. Tested with Bank Simulator. Qualify your bank profile before live use.</p>
     <h3>Data shared with ISECure</h3>

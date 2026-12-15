@@ -1,9 +1,11 @@
 <section class="oe_container">
   <div class="oe_row oe_spaced">
-    <h2 class="oe_slogan">From an Odoo vendor bill to a signed SEPA payment</h2>
-    <p>Prepare a payment order in Odoo 19 Community, generate the file with the ISECure Processing API, review and sign in your browser and
-    approve the upload through the ISECure File Exchange API. Follow the bank's
-    response in <strong>Invoicing → ISECure → Payment submissions</strong>.</p>
+    <h2 class="oe_slogan">Review and sign a SEPA payment file</h2>
+    <p>Prepare a payment order in Odoo 19 Community. ISECure Processing generates the SEPA file
+    for review and signing. ISECure File Exchange sends the approved file to your bank.</p>
+    <img class="img-fluid w-100" src="example.png"
+         alt="Example. Two supplier invoices of €125.50 and €74.50 make a €200.00 SEPA file."/>
+    <h3>Invoicing → ISECure → Payment submissions</h3>
     <img class="img-fluid w-100" src="payment_submissions.png"
          alt="Odoo payment submissions with amounts, bank statuses and the next step for each order"/>
     <p class="text-muted text-center">Payment submissions in Odoo 19 Community with synthetic data.</p>
@@ -25,7 +27,7 @@
     An administrator registers the public key in ISECure and maps the fingerprint to your Odoo user.
     Browser signing requires HTTPS and trust in your Odoo server and installed modules.</p>
     <h3>Scope and requirements</h3>
-    <p>Self-hosted Odoo 19 Community, ISECure Finnish Bank Statements 19.0.1.1.0 or later,
+    <p>Self-hosted Odoo 19 Community, ISECure Bank Statements 19.0.1.1.0 or later,
     OCA SEPA Credit Transfer, GnuPG and ISECure Python SDK 2.1 or later. This free add-on requires
     Processing access and either a File Exchange subscription or separate Bank Simulator access.</p>
     <p>Supports EUR SEPA credit transfers from a Finnish IBAN using pain.001.001.09

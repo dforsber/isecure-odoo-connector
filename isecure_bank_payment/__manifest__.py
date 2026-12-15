@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
-    "name": "Finnish SEPA Payment Uploads",
-    "version": "19.0.1.3.0",
+    "name": "ISECure Payment Uploads",
+    "version": "19.0.1.3.1",
     "category": "Accounting/Accounting",
     "summary": "Review and submit signed SEPA payment orders and follow bank feedback",
     "description": """
@@ -13,7 +13,7 @@
     "author": "ISECure Oy",
     "support": "support@isecure.fi",
     "license": "AGPL-3",
-    "images": ["static/description/payment_submissions.png"],
+    "images": ["static/description/example.png"],
     "depends": ["isecure_bank_statement", "account_banking_sepa_credit_transfer"],
     "external_dependencies": {"bin": ["gpg"]},
     "assets": {

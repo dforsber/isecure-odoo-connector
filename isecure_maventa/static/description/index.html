@@ -6,7 +6,7 @@
     <h3>Invoicing → ISECure → Maventa bills</h3>
     <p>Assign a default expense account and purchase tax. For mixed VAT, enter net amounts and taxes from the original invoice. Negative totals create draft credit notes. Handle positive-signed credits manually. The connector does not pay bills.</p>
     <h3>Requirements</h3>
-    <p>Requires ISECure Reconciliation, Finnish Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
+    <p>Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
     <h3>Data and permissions</h3>
     <p>Invoice requests use your ISECure Data account. Odoo receives supplier and buyer identifiers, invoice numbers, dates, references and totals. No line-level VAT breakdown is supplied. Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.</p>
   </div>
