@@ -113,7 +113,7 @@ Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated passwo
 - **Statements** — Check for statements, download queued files and review the Statement inbox before importing.
 - **Payments** — On a confirmed SEPA order choose **Prepare for ISECure**. Review each payment and choose **Sign with PGP** on a configured connection. Use **Signing keys** to create, back up or restore your key. External signing remains available. Follow **Payment submissions**. A successful upload alone never posts payments.
 
-See `PAYMENTS.md` for setup, signing, supported formats and recovery. Live uploads are off by default.
+For a managed OP or Nordea connection, open **ISECure → Bank connections → Payment settings**. Enter existing Processing profile IDs, file types and approved signers, then choose **Check profiles** and **Save payment settings**. The setup owner needs Accounting Manager, Payments and ISECure payment setup access. See `PAYMENTS.md` for signing, supported formats and recovery. Live uploads are off by default.
 
 ## Vipps MobilePay invoice links
 

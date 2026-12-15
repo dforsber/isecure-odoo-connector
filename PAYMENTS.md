@@ -26,7 +26,20 @@ Install GnuPG 2.4 with `gpg` on the Odoo service PATH. The pinned Docker image a
 
 The encrypted key is stored in this browser under the Odoo origin, database, company and user. This separation avoids accidental mixing on shared installations. Use a separate OS/browser profile for each person. Browser clearing or device loss requires the backup. The portable backup retains the public identity in readable form. Import supports protected, armored OpenPGP v4 RSA 3072/4096 primary signing keys with AES-256 and iterated SHA-2 S2K (encoded count 224 or higher). Newly generated keys use RSA 3072 and encoded count 255. Existing keys are never overwritten.
 
-### Enable browser signing
+## Payment settings in Odoo
+
+Use an active OP or Nordea account connected through ISECure Setup. Ask your Odoo administrator to grant the person managing the connection **Accounting Manager**, **Payments** and **ISECure payment setup**. Grant **ISECure payment approval** separately to designated signers who also have Accounting Manager and Payments access.
+
+You need Processing access and an active export profile for this debtor. Ask your ISECure administrator for its ID. Checking an ID reads the current agreement. Creating a new agreement remains an administrator task.
+
+1. In **Invoicing → ISECure → Bank connections**, open the bank connection and choose **Payment settings**. Check the IBAN and make sure the journal’s bank has a BIC.
+2. Enter the existing Processing profile ID for messages, references or both. Copy the two file type labels from your bank agreement.
+3. Add each signer and the full public fingerprint shown in Signing keys. Mark mandatory signers and choose how many distinct signatures the bank requires. Register those public keys through ISECure Admin separately.
+4. Choose **Check profiles**. Review the retrieved revisions, journal and signers. **Save payment settings** verifies them again. It creates no payment. Changing the Data account clears its saved settings. Resolve outstanding submissions before changing policies.
+
+If the button is missing, check your setup permission, active company and connection. The button appears on enabled OP or Nordea connections created through ISECure Setup. The simulator uses a separate test workflow. After saving, continue to **Submit a payment**. The two file-based sections below are for installations managed by the server operator.
+
+## File-based connections only · signing
 
 Add a top-level `signing` object to the existing protected server profile. Replace the illustrative user IDs and uppercase 40-character primary fingerprints. The dialog displays both values. This example requires any two signers, including user 12.
 
@@ -48,18 +61,7 @@ Open **Payment submissions → Sign with PGP**. Compare the debit account and ev
 
 The server refuses manual signature pasting for these payments. A policy change stops pending approvals. Previously executed payments can still be posted after a signer change. OCA manages payment orders and accounting. Processing generates the XML. File Exchange transports the approved file and retrieves bank reports.
 
-## Payment settings in Odoo
-
-Use an active OP or Nordea account connected through ISECure Setup. Ask your Odoo administrator to grant the person managing the connection **Accounting Manager**, **Payments** and **ISECure payment setup**. Grant **ISECure payment approval** separately to designated signers who also have Accounting Manager and Payments access.
-
-1. Open the bank connection and choose **Payment settings**. Check the IBAN and make sure the journal’s bank has a BIC.
-2. Enter the existing Processing profile ID for messages, references or both. Copy the two file type labels from your bank agreement.
-3. Add each signer and the full public fingerprint shown in Signing keys. Mark mandatory signers and choose how many distinct signatures the bank requires. Register those public keys through ISECure Admin separately.
-4. Choose **Check profiles**. Review the retrieved revisions, journal and signers. **Save payment settings** verifies them again. It creates no payment. Changing the Data account clears its saved settings. Resolve outstanding submissions before changing policies.
-
-The following server setup is for manually installed connections.
-
-## Configure Processing
+## File-based connections only · Processing
 
 1. Set up a production Data account with Processing access. Use `client.processing().configure_profile(...)` for the bank agreement and debtor settings. Use `list_profiles()` to find existing profiles. Keep each profile ID and revision together. Confirm the debtor IBAN, BIC, bank and currency against the journal.
 2. Add the following object to the protected connection profile. Replace the placeholders with the returned UUIDs and decimal revision strings. Include only the formats you have configured. The connector uses the OP C2B or Nordea CA Finnish SEPA v9 profile matching the payment message type. Confirm the qualification status and bank acceptance separately.
@@ -102,7 +104,7 @@ Paste the complete ASCII-armored signature blocks into **Approve signed file** a
 
 The queue protects a single order in one database. Separate orders, restored backups and other upload channels can still duplicate payments. Disable the workers and disconnect credentials before cloning or restoring a database. Reconcile outstanding attempts with the bank before restarting.
 
-## Server profile
+## File-based connections only · server profile
 
 Set `ISECURE_PROFILES` to an absolute, private directory. Mount one read-only UTF-8 JSON file named after each connection alias with a `.json` extension. Limit access to the Odoo service, for example mode 0600. Keep credentials outside Git. The local profile command writes the simulator file for you.
 
