@@ -1,2 +1,3 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_manager,isecure.mobilepay.source managers,model_isecure_mobilepay_source,account.group_account_manager,1,1,1,0
+access_links,isecure.mobilepay.link managers,model_isecure_mobilepay_link,account.group_account_manager,1,0,0,0

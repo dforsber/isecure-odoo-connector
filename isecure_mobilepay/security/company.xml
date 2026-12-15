@@ -4,4 +4,9 @@
         <field name="model_id" ref="model_isecure_mobilepay_source"/>
         <field name="domain_force">[('company_id','in',company_ids)]</field>
     </record>
+    <record id="link_rule" model="ir.rule">
+        <field name="name">MobilePay links by company</field>
+        <field name="model_id" ref="model_isecure_mobilepay_link"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
 </odoo>

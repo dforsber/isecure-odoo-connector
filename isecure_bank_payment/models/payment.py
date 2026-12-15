@@ -370,9 +370,9 @@ class Payment(models.Model):
         cron = self.env["ir.cron"]
         for item in self.sudo().search([("state", "=", "queued")], order="id", limit=10):
             item = item.with_company(item.company_id)
+            # _claim locks and rechecks eligibility. Only its caller may
+            # upload, and only after the uncertainty marker has committed.
             if item._claim():
-                # Commit before the external side effect. A crash leaves an unresolved
-                # attempt for a human to investigate, never another queued upload.
                 cron._commit_progress(0)
                 item._send_claimed()
             if not cron._commit_progress(1):

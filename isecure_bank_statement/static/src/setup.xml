@@ -44,10 +44,11 @@
                 <p t-if="channel.kind==='purchase'">Choose the purchase journal for supplier invoices.</p>
                 <p t-if="channel.kind==='general'">Choose the general journal for settlements.</p>
                 <button type="button" class="btn btn-link px-0 mb-2" t-on-click="editJournals">Create or edit journals</button>
-                <p t-if="journal and !ready and channel.kind==='bank'" class="text-danger">Check the journal IBAN and selected environment.</p>
+                <p t-if="bankHint" role="status" class="alert alert-warning" t-esc="bankHint"/>
                 <label t-if="state.bank==='simulator' and options.practice"><input type="checkbox" t-model="state.practice"/> Include practice invoices and settlements (dataset 42, from 10 August 2026)</label>
                 <label t-if="!state.practice">Import from<input class="form-control" type="date" required="required" t-model="state.start"/></label>
               </t>
+              <p t-if="channel.allowed and channel.kind==='bank' and options.can_import_statements === false" role="status" class="alert alert-warning">You can connect and download statements. Ask an administrator for Basic Accounting access before importing them into the journal.</p>
               <button class="btn btn-primary" type="submit" t-att-disabled="!ready">Continue</button>
             </t>
             <t t-else="">

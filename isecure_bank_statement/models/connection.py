@@ -60,6 +60,7 @@ class Connection(models.Model):
     )
     enabled = fields.Boolean(string="Allow access to ISECure", default=False)
     scheduled = fields.Boolean(string="Check automatically", default=False)
+    scheduled_at = fields.Datetime(readonly=True, copy=False, string="Last scheduled attempt")
     last_check = fields.Datetime(readonly=True, string="Last successful check")
     last_result = fields.Char(readonly=True)
     last_date = fields.Date(readonly=True, string="Latest statement")
@@ -263,8 +264,13 @@ class Connection(models.Model):
     @api.model
     def _cron_poll(self):
         # Fetch only previously committed references. A later run downloads new discoveries.
-        for conn in self.search([("enabled", "=", True), ("scheduled", "=", True)]):
-            if not conn.try_lock_for_update():
+        domain = [
+            ("enabled", "=", True),
+            ("scheduled", "=", True),
+            ("bank", "not in", list(PROVIDERS)),
+        ]
+        for conn in self.search(domain, order="scheduled_at asc nulls first,id", limit=10):
+            if not conn.try_lock_for_update() or not conn.filtered_domain(domain):
                 continue
             conn = conn.with_company(conn.company_id)
             try:
@@ -275,5 +281,6 @@ class Connection(models.Model):
                 conn._record(
                     self.env._("Scheduled check stopped. Verify the journal and company binding.")
                 )
+            conn.sudo().write({"scheduled_at": fields.Datetime.now()})
             if self.env.context.get("cron_id") and not self.env["ir.cron"]._commit_progress(1):
                 break

@@ -2,11 +2,11 @@
 {
     "name": "ISECure Vipps MobilePay",
     "summary": "Import Vipps MobilePay funds and fee reports and review net payouts",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.1.0",
     "description": """
     Pair daily Vipps MobilePay funds and fee reports for each selected ledger. Review the draft journal entry before posting it.
-    Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
-    Report requests use your ISECure Data account. Odoo receives ledger identifiers, payout references, dates, transaction amounts, refunds and fees. The module cannot initiate payments or refunds.
+    Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.3.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
+    Report requests use your ISECure Data account. Odoo receives ledger identifiers, payout references, dates, transaction amounts, refunds and fees. Optional invoice links require a separate Vipps ePayment agreement and server configuration. Accounting managers can request, capture, cancel and fully refund wallet payments. The merchant sales unit, random reference, amount and return URL go directly to Vipps.
     Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.
     """,
     "support": "support@isecure.fi",
@@ -16,6 +16,6 @@
     "license": "AGPL-3",
     "author": "ISECure Oy",
     "depends": ["isecure_reconciliation"],
-    "data": ["security/company.xml", "security/ir.model.access.csv", "views/main.xml"],
+    "data": ["security/company.xml", "security/ir.model.access.csv", "views/main.xml", "views/links.xml"],
     "installable": True,
 }

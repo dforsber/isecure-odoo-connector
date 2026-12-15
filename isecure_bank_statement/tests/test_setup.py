@@ -56,6 +56,34 @@ class TestSetup(TransactionCase):
         with patch.object(type(self.model), "_setup_check", return_value=None):
             return self.model.browse(self.model._setup_save(self.payload))
 
+    def test_setup_shows_import_and_bank_account_rights_separately(self):
+        manager = new_test_user(
+            self.env, login="setup-limited", groups="account.group_account_manager"
+        )
+        limited = self.env["isecure.bank.connection"].with_user(manager)
+        options = limited.setup_options()
+        self.assertFalse(options["can_import_statements"])
+        self.assertFalse(options["can_create_bank_account"])
+        self.assertFalse(options["simulator_new"])
+        self.assertTrue(self.model.setup_options()["can_import_statements"])
+        self.assertTrue(self.model.setup_options()["can_create_bank_account"])
+
+    def test_existing_simulator_journal_works_without_bank_account_creation(self):
+        journal = self.env["account.journal"].create(
+            dict(name="Practice only", type="bank", bank_acc_number=SIM_IBAN)
+        )
+        manager = new_test_user(
+            self.env, login="setup-prepared", groups="account.group_account_manager"
+        )
+        limited = self.env["isecure.bank.connection"].with_user(manager)
+        options = limited.setup_options()
+        self.assertFalse(options["simulator_new"])
+        self.assertIn(journal.id, [j["id"] for j in options["journals"] if j["iban"] == SIM_IBAN])
+        with patch.object(type(limited), "_setup_check", return_value=None):
+            row = limited.browse(limited._setup_save(dict(self.payload, journal=journal.id)))
+        self.assertEqual(row.journal_id, journal)
+        self.assertFalse(limited.setup_options()["can_import_statements"])
+
     def test_roundtrip_reconnect_and_disconnect(self):
         row = self.save()
         self.assertTrue(row.managed and row.enabled)

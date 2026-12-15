@@ -26,10 +26,12 @@
     ISECure Vipps MobilePay import bills and settlements. ISECure Reconciliation
     matches posted entries to statement lines.</p>
     <h3>Requirements and scope</h3>
-    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.2.0 and cryptography are required.
+    <p>Self-hosted Odoo Community 19, OCA CAMT importer, ISECure Python SDK 2.3.0 and cryptography are required.
     Use a paid ISECure File Exchange subscription or a provisioned Bank Simulator account. The add-on itself is
     free. Supports a single EUR statement per camt.053.001.02 file with individual booked
     entries. Tested with Bank Simulator. Qualify your bank profile before live use.</p>
+    <h3>Before your first import</h3>
+    <p>Check that the EUR bank journal has its IBAN in Bank Account Number. If you cannot add the account, ask an administrator to prepare the journal. Statement imports require Basic Accounting. Use a separate journal for Bank Simulator.</p>
     <h3>Data shared with ISECure</h3>
     <p>Registration sends your company, name, phone, email and encrypted password to ISECure.
     The browser submits verification codes and any enrollment details directly to ISECure.

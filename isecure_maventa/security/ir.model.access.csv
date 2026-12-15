@@ -1,3 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_manager,isecure.maventa.source managers,model_isecure_maventa_source,account.group_account_manager,1,1,1,0
 allocation_manager,isecure.maventa.allocation managers,model_isecure_maventa_allocation,account.group_account_manager,1,1,1,1
+delivery_manager,Maventa deliveries,model_isecure_maventa_delivery,account.group_account_manager,1,0,0,0

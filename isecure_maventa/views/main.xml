@@ -13,7 +13,7 @@
             <form>
                 <header><button name="action_fetch" type="object" class="btn-primary" string="Import for review" invisible="not enabled or not id"/></header>
                 <sheet>
-                    <p>The importer creates summary draft supplier bills. Match suppliers by Company Registry. Review the invoice, tax and expense allocation before posting.</p>
+                    <p>The importer creates draft supplier bills. Match suppliers by Company Registry. Review the invoice, tax and expense allocation before posting.</p>
                     <group>
                         <field name="connection_id" readonly="id" options="{'no_create':True}"/>
                         <field name="company_id" readonly="1"/>
@@ -21,6 +21,22 @@
                         <field name="buyer_bid"/><field name="expense_id"/><field name="tax_id"/>
                         <field name="auto_match" help="Match only posted moves when importing a bank statement. Ambiguous or partial matches remain open."/>
                         <field name="enabled"/>
+                        <field name="structured"/>
+                        <field name="purchase_tax_ids" widget="many2many_tags" invisible="not structured" required="structured"/>
+                    </group>
+                    <group string="Background processing">
+                        <field name="collect_bills"/>
+                        <field name="track_deliveries"/>
+                        <field name="last_poll"/>
+                        <field name="poll_result"/>
+                        <field name="last_problem"/>
+                        <field name="outstanding_issues"/>
+                        <p colspan="2">Automatic collection creates drafts. Delivery checks only request status. Review any skipped invoices with Import for review.</p>
+                    </group>
+                    <group string="Sales invoices">
+                        <field name="allow_sending"/>
+                        <field name="sender_uuid" invisible="not allow_sending" required="allow_sending"/>
+                        <field name="include_pdf" invisible="not allow_sending"/>
                     </group>
                     <separator string="VAT splits from original documents"/>
                     <p>For mixed VAT, enter one row per tax rate and expense account before import. Use positive net amounts and tick Credit note on every row for a negative document. Check the original before posting. Credits are never matched automatically.</p>
@@ -46,4 +62,55 @@
         <field name="view_mode">list,form</field>
     </record>
     <menuitem id="source_menu" parent="isecure_bank_statement.menu_isecure" action="source_action" sequence="40"/>
+    <record id="invoice_button" model="ir.ui.view">
+        <field name="name">account.move.maventa</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form/header" position="inside">
+                <button name="action_isecure_maventa" string="Maventa" type="object" groups="account.group_account_manager" invisible="state != 'posted' or move_type not in ('out_invoice','out_refund')"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="delivery_list" model="ir.ui.view">
+        <field name="name">isecure.maventa.delivery.list</field>
+        <field name="model">isecure.maventa.delivery</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"><field name="move_id"/><field name="recipient"/><field name="approved_at"/><field name="checked_at"/><field name="check_issue"/><field name="state"/></list>
+        </field>
+    </record>
+    <record id="delivery_form" model="ir.ui.view">
+        <field name="name">isecure.maventa.delivery.form</field>
+        <field name="model">isecure.maventa.delivery</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_approve" type="object" string="Approve and send" class="btn-primary" invisible="state != 'review'" confirm="Send the reviewed invoice and any embedded PDF to this Peppol recipient through ISECure and Maventa?"/>
+                    <button name="action_discard" type="object" string="Discard unsent copy" invisible="state not in ('review','approved')"/>
+                    <button name="action_resume" type="object" string="Resume approved delivery" invisible="state != 'approved'"/>
+                    <button name="action_refresh" type="object" string="Check delivery" class="btn-primary" invisible="state not in ('unknown','pending')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <p invisible="state != 'review'">Review the invoice and recipient before sending. Leaving this page sends nothing.</p>
+                    <p invisible="state not in ('unknown','pending')">Check delivery again later. Verify the invoice UUID in Maventa if the status stays unconfirmed. Do not resend.</p>
+                    <p invisible="state != 'failed'">Check the failure in Maventa before correcting the invoice.</p>
+                    <group>
+                        <field name="move_id"/><field name="company_id"/><field name="customer_id"/><field name="recipient"/>
+                        <field name="currency_id" invisible="1"/><field name="amount"/><field name="due_date"/>
+                        <field name="source_id"/><field name="sender_uuid"/><field name="invoice_uuid"/>
+                        <field name="filename" invisible="1"/><field name="xml" filename="filename"/>
+                        <field name="include_pdf"/><field name="document_hash"/>
+                        <field name="approved_by"/><field name="approved_at"/><field name="checked_at"/><field name="check_issue"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="delivery_action" model="ir.actions.act_window">
+        <field name="name">Maventa deliveries</field>
+        <field name="res_model">isecure.maventa.delivery</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="delivery_menu" parent="isecure_bank_statement.menu_isecure" action="delivery_action" sequence="41"/>
 </odoo>

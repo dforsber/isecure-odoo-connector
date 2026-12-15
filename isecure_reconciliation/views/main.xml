@@ -9,6 +9,7 @@
             </xpath>
             <xpath expr="//header" position="inside">
                 <button name="action_match_providers" type="object" string="Match posted provider entries" invisible="not enabled or not id"/>
+                <button name="action_allocate" type="object" string="Allocate bank payment" invisible="not enabled or not id or bank in ('maventa','mobilepay')"/>
             </xpath>
         </field>
     </record>
@@ -45,4 +46,29 @@
         <field name="view_mode">list,form</field>
     </record>
     <menuitem id="entries_menu" parent="isecure_bank_statement.menu_isecure" action="entries_action" sequence="45"/>
+    <record id="allocation_form" model="ir.ui.view">
+        <field name="name">isecure.allocation.form</field><field name="model">isecure.allocation</field>
+        <field name="arch" type="xml">
+            <form>
+                <p>Use one bank transaction and one supplier or payout account. Enter positive amounts. Unallocated document balances stay open.</p>
+                <group>
+                    <field name="connection_id" readonly="1"/><field name="company_id" invisible="1"/>
+                    <field name="available_ids" invisible="1"/>
+                    <field name="line_id" required="1" domain="[('id','in',available_ids)]" options="{'no_create':True}"/>
+                    <field name="bank_ref"/><field name="bank_amount"/>
+                </group>
+                <field name="part_ids">
+                    <list editable="bottom">
+                        <field name="entry_id" domain="[('company_id','=',parent.company_id),('move_id.state','=','posted'),('payment_ref','!=',False)]" options="{'no_create':True}"/>
+                        <field name="partner_id"/><field name="move_id"/><field name="payment_ref"/><field name="residual"/><field name="amount"/>
+                    </list>
+                </field>
+                <group><field name="remaining"/><field name="explanation" placeholder="Required for combined payments or unmatched references"/></group>
+                <footer>
+                    <button type="object" name="action_apply" string="Reconcile" class="btn-primary" confirm="Reconcile these amounts with the selected bank transaction?"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
 </odoo>

@@ -5,16 +5,24 @@
 | Install | What it does |
 | --- | --- |
 | `isecure_bank_statement` | Review a EUR statement and import it into one bank journal. No outgoing payments. |
-| `isecure_bank_payment` | Add signed payment orders, bank feedback and manual posting. Requires the statement module, SDK 2.1+ and Processing access. |
-| `isecure_maventa` | Read Finnish supplier invoices and prepare draft bills for review. |
-| `isecure_mobilepay` | Pair daily funds and fees reports and draft settlement entries. |
-| `isecure_reconciliation` | Shared receipts and exact payment matching. Installs OCA Account Reconcile. |
+| `isecure_bank_payment` | Add signed payment orders, bank feedback and manual posting. Requires the statement module, SDK 2.3.0 and Processing access. |
+| `isecure_maventa` | Review Finnish customer invoices, track delivery, and import supplier bills and credits. |
+| `isecure_mobilepay` | Draft daily settlements and optionally collect invoice payments via Vipps ePayment. |
+| `isecure_reconciliation` | Shared receipts, exact matching and manual payment splits. Installs OCA Account Reconcile. |
 
 These add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
+
+## Release scope
+
+Install the pinned ISECure Python SDK 2.3.0 and upgrade the installed ISECure modules together. Back up your database and filestore first. Review scheduled actions and connection permissions before enabling live services.
+
+Bank Simulator exercises supplier bills, settlements, statement matching and signed payments. Sending an invoice requires a separately enabled Maventa service. The invoice and credit note flow has been tested with Maventa Stage. Verify the complete delivery route before enabling live sends. Vipps wallet links require a merchant agreement and separate merchant testing. Simulated responses cover capture and refund.
 
 ## Guided setup
 
 As an accounting administrator, open **Invoicing → ISECure → ISECure Setup**. This entry point belongs to the shared statement module. Use a secure browser over HTTPS or loopback. A host may disable individual services.
+
+You need Basic Accounting to import statements. If you cannot add a bank account, ask an administrator to open the EUR journal and set **Bank Account Number** to its IBAN. Save and reopen setup. Keep a separate journal for Bank Simulator.
 
 1. Choose the service and an unused EUR journal. For a first test, choose **Bank Simulator · gpgtest**. Select the option to create a simulator journal on success, or have a user with journal and bank account permissions create it first. Use the synthetic IBAN `FI2112345600000785`. For Maventa choose a purchase journal. For MobilePay choose a general journal. Neither provider requires a bank certificate.
 2. Use **Connect existing Data account** if your service is already enrolled. Otherwise register or sign in as Admin, complete the requested verification, and save the new tenant API key in a password manager. Registration alone does not include service activation. Use an authorized Web Services ID and activation code for Nordea or OP. Use the provider's own credentials for Maventa or MobilePay. Select one authorized ledger for MobilePay. Skip enrollment if already configured.
@@ -37,11 +45,35 @@ Use an isolated Finnish EUR test company. Practice entries are ordinary accounti
 
 Each practice dataset contains 28 bank statements, four invoices and 84 pairs of daily reports. Available seeds are `0, 1, 11, 42, 100, 101, 755, 2026, 32768, 65535`. Ledger IDs vary by seed. Each provider practice import downloads one bundle via the simulator route. The connector checks the seed, format, counts, provider names, duplicate references and content hashes before using that provider’s documents. Statement discovery and downloads still exercise the ordinary file queue. The replay runner in `scripts/check_providers.py` expects generated synthetic seed directories, a disposable database named `ise_provider_test` and a Finnish chart. It checks hashes and replays the SDK responses without using credentials.
 
-**Scope** — Delivered Finnish EUR bills use the default purchase tax unless you enter a split under **Maventa bills → VAT splits**. Copy the supplier Business ID, document number, positive net amounts, expense accounts and purchase taxes from the original. Negative net and total amounts create draft supplier credit notes. Tick Credit note for each split on these documents. Credits are never matched automatically. File Exchange supplies totals without line taxes or an explicit credit flag. Check the original, including document type, before posting. Handle positive-signed credits manually. A mismatch stops the import. MobilePay expects complete daily funds and fees pairs with zero opening and closing balances, same-day refunds and at most one payout per ledger. Changed documents, missing pages, unsupported activity or inconsistent totals stop the import. Keep records for repeat detection. Live use requires separate qualification and explicit server-side opt-in with a top-level `"providers": ["maventa", "mobilepay"]` in the journal-bound Data profile, service entitlements and live access enabled. Never use live credentials for practice.
+**Summary import** — Delivered Finnish EUR bills use the default purchase tax unless you enter a split under **Maventa bills → VAT splits**. Copy the supplier Business ID, document number, positive net amounts, expense accounts and purchase taxes from the original. Negative net and total amounts create draft supplier credit notes. Tick Credit note for each split on these documents. Credits are never matched automatically. File Exchange supplies totals without line taxes or an explicit credit flag. Check the original, including document type, before posting. Handle positive-signed credits manually. A mismatch stops the import. MobilePay expects complete daily funds and fees pairs with zero opening and closing balances, same-day refunds and at most one payout per ledger. Changed documents, missing pages, unsupported activity or inconsistent totals stop the import. Keep records for repeat detection. Live use requires separate qualification and explicit server-side opt-in with a top-level `"providers": ["maventa", "mobilepay"]` in the journal-bound Data profile, service entitlements and live access enabled. Never use live credentials for practice.
+
+### Two-way Maventa for Odoo 19
+
+This version adds a reviewed Finnish B2B workflow. Sending requires Python SDK 2.3.0, an upgraded File Exchange service and a Maventa Data account with explicit `invoice.send` permission. Qualify against Stage before enabling live traffic. The simulator does not submit Maventa invoices.
+
+1. Connect the Maventa Data account to a dedicated EUR purchase journal. In **ISECure → Maventa bills**, enter the active company’s Finnish Business ID. Use the same ID in Company Registry. Set the company and counterparty Peppol addresses to scheme 0216 and the corresponding Finnish OVT number.
+2. To import XML, select **Import Peppol lines and embedded PDFs**, then choose exactly one purchase tax per supported positive VAT rate. Review draft bills and negative-total supplier credits. The importer converts Finnish VAT IDs to registry IDs. For an internal Peppol credit that fully offsets the referenced invoice, Maventa can report zero due and only the VAT in its summary. Structured import checks the original XML, the full prepaid amount and the billing reference before accepting this case. Summary-only import cannot resolve it. The importer keeps each net line as quantity one and checks VAT subtotals. It stores the XML and up to ten embedded PDFs. Document-level discounts, zero-rate tax categories and external files require manual review. Summary mode and manual allocations remain available.
+3. For sales, set `ISECURE_ENABLE_PRODUCTION=yes` and `ISECURE_ENABLE_MAVENTA_SEND=yes` only on a server approved for live service. Enable sending on one source and enter the enrolled Maventa company UUID. Select the optional Odoo PDF before previewing. Combined XML size is limited to 2 MiB.
+4. As Accounting Manager, open a posted EUR sales invoice or credit note and select **Maventa**. Sales invoices need a trusted seller IBAN, due date and Finnish or RF payment reference. Check the recipient, amount and downloadable XML. Leaving the preview sends nothing. **Approve and send** authorizes electronic delivery only.
+5. Reopen **ISECure → Maventa deliveries**. Resume an approved copy only if submission has never started. For **Unconfirmed** or **Pending**, use **Check delivery**. Never resend an uncertain invoice. Verify its UUID in Maventa. Review failures there before correcting the document. Delivery does not settle a receivable.
 
 ### Read received Maventa invoices with banking off
 
 Set `ISECURE_ENABLE_MAVENTA_READ=yes`, `ISECURE_ENABLE_PRODUCTION=no` and `ISECURE_ENABLE_PAYMENT_UPLOADS=no` on the Odoo server. The journal's Data profile must explicitly list `"providers": ["maventa"]`. Use a Data account with only the required Maventa read permission. Select the matching production journal and bank, enable the connection and Maventa source, and keep scheduled bank downloads off. Use **Maventa bills → Import for review**. This option enables the Maventa reader alone.
+
+## Background processing
+
+Use Odoo 19 scheduled actions on a server with cron enabled. The hosted service also needs its private scheduler. In developer mode, open **Settings → Technical → Automation → Scheduled Actions** and filter for **ISECure**.
+
+| Task | Default interval | What happens |
+|---|---|---|
+| Collect statements for review | Hourly, initially inactive | Enable the scheduled action and **Check automatically** on the bank connection. The first run saves references. Subsequent runs download already queued files. Review each statement before importing. |
+| Collect Maventa drafts | 15 minutes | In **ISECure → Maventa bills**, enable **Collect draft bills automatically**. New invoices take priority while previous references rotate through later checks. Review the drafts and any skipped invoices. |
+| Check Maventa delivery status | 15 minutes | Enable **Check delivery status automatically** on a dedicated Maventa connection. Only pending and unconfirmed submissions are checked. No invoices are sent. |
+| Collect payment feedback | Hourly | Retrieves reports for outstanding and recent uploads. Check **Payment submissions** for rejections, conflicts and unconfirmed payments. |
+| Send approved payment files | After approval and every 5 minutes | Only signed, queued payments with still-valid approval can be submitted. This action can move real money. An uncertain upload needs investigation and will never be scheduled for resubmission. |
+
+The Maventa switches start off. Summary collection also works with a bank profile explicitly enrolled for Maventa reads. Structured imports require a dedicated Maventa source. Each automatic pass checks at most five documents per source. A malformed document leaves other valid drafts intact. A failed session rolls back the source batch. **Listed invoices needing review** counts unresolved problems still present in the listing. Use **Import for review** for details. Corrections are checked again on subsequent passes.
 
 ## Alternative for administrator-managed bank profiles
 
@@ -67,7 +99,7 @@ Administrators mount one private JSON file per connection in the absolute direct
 
 ## Try it locally
 
-The Docker image installs the pinned Python SDK 2.2.0 release. See `PAYMENTS.md` for the separate Processing profile and simulator setup.
+The Docker image installs the pinned Python SDK 2.3.0 release. See `PAYMENTS.md` for the separate Processing profile and simulator setup.
 
 Install Docker with Compose v2, Python 3 and OpenSSL. Run from the repository root.
 
@@ -82,3 +114,20 @@ Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated passwo
 - **Payments** — On a confirmed SEPA order choose **Prepare for ISECure**. Review each payment and choose **Sign with PGP** on a configured connection. Use **Signing keys** to create, back up or restore your key. External signing remains available. Follow **Payment submissions**. A successful upload alone never posts payments.
 
 See `PAYMENTS.md` for setup, signing, supported formats and recovery. Live uploads are off by default.
+
+## Vipps MobilePay invoice links
+
+Accounting managers can use a separate Vipps ePayment wallet agreement alongside settlement reports. Configure a dedicated MobilePay connection and enable invoice links on exactly one settlement source per company. Enter its sales unit number (MSN), mode and separate sales receipts and payout clearing accounts. Simulator credentials cannot authorize wallet payments.
+
+On the server set ISECURE_MOBILEPAY_DIR to a protected absolute directory. Provide an owner-only JSON file named `<database>-<company id>-<MSN>-<mode>.json` with client_id, client_secret, subscription_key and return_origin (the public HTTPS origin of this Odoo site, without a trailing slash). Set ISECURE_MOBILEPAY_TEST_DB to the exact disposable database name for test mode. Test postings affect its books. Live mode requires both ISECURE_ENABLE_PRODUCTION=yes and ISECURE_ENABLE_MOBILEPAY_LINKS=yes. Odoo needs direct HTTPS access to the matching Vipps API. Private deployments need separate routing and profile provisioning.
+
+1. On a posted open EUR customer invoice choose **Vipps MobilePay**. Check the balance, mode and merchant. Choose **Create link** and share the short-lived URL privately when the customer is ready. This does not send email or offer a permanent payment link.
+2. Open **Vipps MobilePay links** again and choose **Check status**. A browser return never proves payment. Cancel unused requests or start a new one from the invoice after confirmed expiry or cancellation. If a response is missing, check status and the merchant portal before acting.
+3. After delivery, **Capture** the full authorization, then **Post receipt** to clear the receivable against sales receipts. The daily settlement moves receipts to payout clearing. Match only the net payout to the bank.
+4. **Refund** returns the entire capture. **Reverse receipt** reopens the invoice if the receipt was posted. Handle credit notes separately. Partial amounts need manual review. There is no automatic capture, web shop checkout or background status polling.
+
+## Partial and combined payments
+
+On a bank connection use **Allocate bank payment** for an imported open EUR line. Select the posted Maventa bills of one supplier or Vipps MobilePay payouts from one source and clearing account. Enter a positive amount against each document, including any partial amounts. Record the remittance evidence for combined payments or differing references. Review that the remainder is zero and confirm. OCA posts the reconciliation and leaves any unpaid document balance open. Reopen this action for each additional transfer.
+
+Automatic matching remains exact only. Duplicated references, credits, prior OCA proposals, mixed suppliers, foreign currencies and instalment terms need review. Use standard OCA reconciliation for situations outside this workflow. The manual allocation action makes no external API calls.

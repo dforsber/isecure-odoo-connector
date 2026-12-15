@@ -68,6 +68,24 @@ export class Setup extends Component {
   get available() {
     return this.options.journals.filter((j) => j.kind === this.channel.kind);
   }
+  get bankHint() {
+    if (this.channel.kind !== "bank" || this.current) return "";
+    if (this.state.bank === "simulator") {
+      if (this.journal && this.journal.iban !== SIM) {
+        return _t("Choose the dedicated simulator journal. Keep the IBAN on your real bank journal unchanged.");
+      }
+      if (!this.options.simulator_new && !this.available.some((j) => j.iban === SIM)) {
+        return _t("Ask an administrator for a separate, unused EUR bank journal with the test IBAN shown above. Reopen setup after it is saved.");
+      }
+    } else if (this.journal?.iban === SIM) {
+      return _t("Select a real bank journal for this service. The test IBAN works only with Bank Simulator.");
+    } else if (this.journal && !this.journal.iban) {
+      return this.options.can_create_bank_account
+        ? _t("Open Create or edit journals, select this journal and set Bank Account Number to its IBAN. Save and reopen setup.")
+        : _t("Ask an administrator to set Bank Account Number to this journal’s IBAN, then reopen setup.");
+    }
+    return "";
+  }
   get ready() {
     if (!this.journal || !this.channel.allowed || !this.state.start) return false;
     if (this.channel.kind !== "bank") return true;

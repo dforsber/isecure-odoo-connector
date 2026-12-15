@@ -58,7 +58,7 @@
                 </header>
                 <field name="journal_id"/><field name="company_id" groups="base.group_multi_company"/>
                 <field name="bank"/><field name="enabled"/><field name="scheduled"/>
-                <field name="last_check"/><field name="last_date"/><field name="last_result"/>
+                <field name="scheduled_at" invisible="not scheduled"/><field name="last_check"/><field name="last_date"/><field name="last_result"/>
             </list>
         </field>
     </record>
@@ -113,7 +113,7 @@
                     </group>
                     <p class="text-muted">ISECure requires a separate paid service or simulator access. Enabling sends Data login details (email and encrypted proof), API key, session token, bank, filters and file references to ISECure. Downloads can mark files as read. Nothing posts without your review.</p>
                     <group string="Activity" invisible="not id">
-                        <field name="last_check"/><field name="last_date"/><field name="last_result"/>
+                        <field name="scheduled_at" invisible="not scheduled"/><field name="last_check"/><field name="last_date"/><field name="last_result"/>
                     </group>
                     <separator string="Open a file to review its bookings" invisible="not id"/>
                     <field name="file_ids" nolabel="1" invisible="not id">

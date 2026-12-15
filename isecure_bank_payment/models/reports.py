@@ -11,6 +11,13 @@ from . import feedback, sepa
 from .order import channel_digest
 
 
+class FeedbackConnection(models.Model):
+    _inherit = "isecure.bank.connection"
+
+    feedback_polled_at = fields.Datetime(readonly=True, copy=False)
+    submission_ids = fields.One2many("isecure.payment", "connection_id", readonly=True)
+
+
 class BankFeedback(models.Model):
     _inherit = "isecure.payment"
 
@@ -96,26 +103,45 @@ class BankFeedback(models.Model):
 
     @api.model
     def _cron_feedback(self):
-        active = self.sudo().search(
-            [
-                "|",
-                ("state", "in", ["unknown", "sent", "pending", "review"]),
-                ("attempted_at", ">=", fields.Datetime.now() - timedelta(days=7)),
-            ]
+        # Select one channel per connection. Keep unresolved attempts eligible
+        # even when a bank takes more than a week to deliver the final report.
+        eligible = [
+            ("attempted_at", "!=", False),
+            "|",
+            ("state", "in", ["unknown", "sent", "pending", "review"]),
+            ("attempted_at", ">=", fields.Datetime.now() - timedelta(days=7)),
+        ]
+        domain = [("enabled", "=", True), ("submission_ids", "any", eligible)]
+        conns = (
+            self.env["isecure.bank.connection"]
+            .sudo()
+            .search(domain, order="feedback_polled_at asc nulls first,id", limit=10)
         )
-        for conn in active.connection_id:
+        for conn in conns:
+            if not conn.try_lock_for_update() or not conn.filtered_domain(domain):
+                continue
             conn = conn.with_company(conn.company_id)
-            if not conn.enabled or not conn.try_lock_for_update():
+            item = (
+                self.sudo()
+                .with_company(conn.company_id)
+                .search(
+                    [("connection_id", "=", conn.id), *eligible],
+                    order="attempted_at desc,id desc",
+                    limit=1,
+                )
+            )
+            if not item:
                 continue
             try:
                 with self.env.cr.savepoint():
                     conn._acquire()
-                    active.filtered(lambda item: item.connection_id == conn)[:1].with_company(
-                        conn.company_id
-                    )._collect()
+                    item._collect()
             except UserError:
-                conn._record(self.env._("Check payment connection and journal settings."))
-            if not self.env["ir.cron"]._commit_progress(1):
+                item.write(
+                    {"last_check": self.env._("Check payment connection and journal settings.")}
+                )
+            conn.feedback_polled_at = fields.Datetime.now()
+            if self.env.context.get("cron_id") and not self.env["ir.cron"]._commit_progress(1):
                 break
 
 

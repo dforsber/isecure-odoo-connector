@@ -1,0 +1,18 @@
+<odoo noupdate="1">
+    <record id="collect_bills" model="ir.cron">
+        <field name="name">ISECure · collect Maventa drafts</field>
+        <field name="model_id" ref="model_isecure_maventa_source"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_bills()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+    </record>
+    <record id="check_deliveries" model="ir.cron">
+        <field name="name">ISECure · check Maventa delivery status</field>
+        <field name="model_id" ref="model_isecure_maventa_delivery"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_deliveries()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+    </record>
+</odoo>

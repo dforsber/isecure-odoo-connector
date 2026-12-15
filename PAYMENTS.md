@@ -2,7 +2,7 @@
 
 ## Install
 
-Use self-hosted Odoo 19 Community with ISECure Python SDK 2.2.0. Install the pinned wheel with `python -m pip install -r requirements.txt` or rebuild the Docker image with `docker compose build odoo`. Restart Odoo and upgrade both add-ons before preparing new orders.
+Use self-hosted Odoo 19 Community with ISECure Python SDK 2.3.0. Install the pinned wheel with `python -m pip install -r requirements.txt` or rebuild the Docker image with `docker compose build odoo`. Restart Odoo and upgrade both add-ons before preparing new orders.
 The Dockerfile pins the tested OCA sources. The statement module needs the OCA CAMT importer.
 The optional payments module adds OCA Payment Mode, Payment Order, PAIN Base and SEPA Credit Transfer.
 Upgrade the statement module to 19.0.1.1.0 or later before installing the payment module.

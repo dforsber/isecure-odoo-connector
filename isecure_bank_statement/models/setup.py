@@ -80,6 +80,9 @@ class Setup(models.Model):
                 for r in used
                 if r.managed
             ],
+            can_import_statements=self.env["account.bank.statement"].has_access("create")
+            and self.env["account.bank.statement.line"].has_access("create"),
+            can_create_bank_account=self.env["res.partner.bank"].has_access("create"),
             simulator_new=self.env["res.partner.bank"].has_access("create")
             and self.env["account.journal"].has_access("create")
             and company.currency_id.name == "EUR"

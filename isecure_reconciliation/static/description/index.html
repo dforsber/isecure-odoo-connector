@@ -4,9 +4,9 @@
     <p>Compare imported Finnish EUR statement lines with posted provider entries. Open the bank connection and choose Match posted provider entries, or enable matching at import.</p>
     <img class="img-fluid w-100" src="example.png" alt="Example. Reference 8700042001, Posted payout €125.50, Bank credit €125.50, Difference €0.00."/>
     <h3>Invoicing → ISECure → Provider documents</h3>
-    <p>Matching requires a unique Finnish or RF reference, an exact signed amount and compatible dates. Review ambiguous and partial matches in OCA Account Reconcile. Credits stay open. Install the relevant provider add-on to import bills or settlements.</p>
+    <p>Matching requires a unique Finnish or RF reference, an exact signed amount and compatible dates. Use Allocate bank payment to review partial and combined payments before confirming each split in OCA. Credits stay open. Install the relevant provider add-on to import bills or settlements.</p>
     <h3>Requirements</h3>
-    <p>Requires ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.2.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
+    <p>Requires ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.3.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.</p>
     <h3>Data and permissions</h3>
     <p>Matching runs inside Odoo. It uses references, dates, amounts and posted entries. Optional practice imports request synthetic documents from the ISECure Bank Simulator. Authorized downloads send the Data email, encrypted login proof, tenant API key, session token, file filters and references to ISECure. Downloads can mark files as read.</p>
   </div>
