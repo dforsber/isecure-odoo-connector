@@ -115,6 +115,11 @@
                   <button type="button" class="btn btn-primary" t-on-click="()=>this.useData(false)">Use existing Data account</button>
                   <button type="button" class="btn btn-outline-primary" t-on-click="()=>this.useData(true)">Register Data account</button>
                 </div>
+                <aside t-if="state.register and state.role === 'admin'" class="mt-3 small text-muted">
+                  <p class="mb-1">Optional. Help ISECure measure registrations from Odoo. The link opens the ISECure website and shares only whether you joined the simulator or the live service. Website analytics may match this to an earlier visit. No account or company details are included.</p>
+                  <a t-att-href="state.bank === 'simulator' ? 'https://www.isecure.fi/en/odoo/#registered-simulator' : 'https://www.isecure.fi/en/odoo/#registered-live'"
+                     target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Share registration and view next steps</a>
+                </aside>
               </t>
               <t t-if="state.step==='enroll'">
                 <h4>Authorize <t t-esc="channel.label"/></h4>

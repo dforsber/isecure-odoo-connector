@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "ISECure Bank Statements",
-    "version": "19.0.1.7.1",
+    "version": "19.0.1.7.2",
     "category": "Accounting/Accounting",
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """
@@ -13,8 +13,12 @@
     file filters and references to ISECure. Statements return to this database.
     An accountant confirms every journal import. Signed uploads require the separate
     ISECure Payment Uploads add-on.
+    After a new Admin signs in, an optional link reports a live or simulator
+    registration to ISECure website analytics only if you choose to share it.
+    No Odoo account, company, bank or contact details are included.
     """,
     "author": "ISECure Oy",
+    "website": "https://www.isecure.fi/en/odoo/?app=isecure_bank_statement",
     "support": "support@isecure.fi",
     "license": "AGPL-3",
     "images": ["static/description/example.png"],

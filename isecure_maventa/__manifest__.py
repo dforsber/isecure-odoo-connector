@@ -2,7 +2,7 @@
 {
     "name": "ISECure Maventa",
     "summary": "Send Finnish Peppol invoices and import supplier bills for review",
-    "version": "19.0.1.3.1",
+    "version": "19.0.1.3.2",
     "description": """
     Import received Finnish EUR invoices as draft vendor bills. Check supplier and buyer IDs, totals and tax against the original before you post.
     Requires ISECure Reconciliation, ISECure Bank Statements and OCA Account Reconcile on self-hosted Odoo 19 with ISECure Python SDK 2.3.0. Live data requires a separate paid ISECure service and authorized access. Use an isolated company for Bank Simulator practice.
@@ -15,6 +15,7 @@
     "category": "Accounting/Accounting",
     "license": "AGPL-3",
     "author": "ISECure Oy",
+    "website": "https://www.isecure.fi/en/odoo/?app=isecure_maventa",
     "depends": ["isecure_reconciliation", "account_edi_ubl_cii"],
     "data": ["security/company.xml", "security/ir.model.access.csv", "views/main.xml", "data/cron.xml"],
     "installable": True,

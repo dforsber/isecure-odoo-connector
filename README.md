@@ -18,6 +18,10 @@ Install the pinned ISECure Python SDK 2.3.0 and upgrade the installed ISECure mo
 
 Bank Simulator exercises supplier bills, settlements, statement matching and signed payments. Sending an invoice requires a separately enabled Maventa service. The invoice and credit note flow has been tested with Maventa Stage. Verify the complete delivery route before enabling live sends. Vipps wallet links require a merchant agreement and separate merchant testing. Simulated responses cover capture and refund.
 
+## Website and registration privacy
+
+The website field in each app opens the ISECure Odoo guide with the public module name. After a new Admin registers and signs in, an optional link opens the guide in another tab without a referrer. Only the live or simulator registration type is included in the link. The website can match this to an Odoo referral in the same browser within 30 days. No analytics script runs inside Odoo. Using the link is optional and has no effect on enrollment, Data access or payments.
+
 ## Guided setup
 
 As an accounting administrator, open **Invoicing → ISECure → ISECure Setup**. This entry point belongs to the shared statement module. Use a secure browser over HTTPS or loopback. A host may disable individual services.

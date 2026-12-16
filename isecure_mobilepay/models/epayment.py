@@ -161,7 +161,7 @@ def common_headers(config, msn):
         "Vipps-System-Name": "Odoo",
         "Vipps-System-Version": "19.0",
         "Vipps-System-Plugin-Name": "ISECure",
-        "Vipps-System-Plugin-Version": "19.0.1.2.0",
+        "Vipps-System-Plugin-Version": "19.0.1.2.1",
     }
 
 

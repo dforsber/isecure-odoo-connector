@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "ISECure Payment Uploads",
-    "version": "19.0.1.5.0",
+    "version": "19.0.1.5.1",
     "category": "Accounting/Accounting",
     "summary": "Review and submit signed SEPA payment orders and follow bank feedback",
     "description": """
@@ -11,6 +11,7 @@
     Private signing keys stay on the signer’s device. Test each bank agreement before live use.
     """,
     "author": "ISECure Oy",
+    "website": "https://www.isecure.fi/en/odoo/?app=isecure_bank_payment",
     "support": "support@isecure.fi",
     "license": "AGPL-3",
     "images": ["static/description/example.png"],
