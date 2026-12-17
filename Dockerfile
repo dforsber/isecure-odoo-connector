@@ -1,4 +1,4 @@
-FROM odoo:19.0@sha256:bbd1adfd309c51fe0f37bb5393cd7af7daf4b0618abffefea7809659a33d73a0
+FROM public.ecr.aws/docker/library/odoo:19.0@sha256:bbd1adfd309c51fe0f37bb5393cd7af7daf4b0618abffefea7809659a33d73a0
 USER root
 COPY requirements.txt /tmp/isecure-requirements.txt
 RUN pip install --no-cache-dir --break-system-packages \
