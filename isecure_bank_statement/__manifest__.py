@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "ISECure Bank Statements",
-    "version": "19.0.1.7.2",
+    "version": "19.0.1.7.3",
     "category": "Accounting/Accounting",
     "summary": "Review and import Finnish CAMT.053 statements into a bank journal",
     "description": """

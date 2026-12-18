@@ -1,6 +1,6 @@
 /** @odoo-module **/
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Component, onWillStart, onWillUnmount, useRef, useState } from "@odoo/owl";
+import { Component, onWillStart, onWillUnmount, useEffect, useRef, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { loadJS } from "@web/core/assets";
 import { useService } from "@web/core/utils/hooks";
@@ -18,6 +18,58 @@ const CHALLENGES = [
 ];
 const PROVIDERS = ["mobilepay", "maventa"];
 const EMPTY_VERSION = "00000000-0000-0000-0000-000000000000";
+
+// SDK failures can be HTTP errors or a failed response in an HTTP 200.
+// Show only our own instructions, never free-form service text or credentials.
+function refusal(error) {
+  if (error?.name === "ISecureHttpError" && error.status === 400 && error.responseCode === "01")
+    return error.responseText;
+  if (error?.ResponseCode === "01") return error.ResponseText;
+}
+
+function registrationError(error, simulator, admin) {
+  const reason = refusal(error);
+  if (error?.status === 429) return _t("Too many registration attempts. Wait before trying again.");
+  if (error?.name === "ISecurePasswordValidationError" ||
+      reason === "Password must contain at least 20 characters, including uppercase and lowercase letters, a number and a special character.")
+    return _t("Use at least 20 characters, including A–Z, a–z, a digit and a symbol such as ! or #.");
+  switch (reason) {
+    case "Company API Key already exists, use that one":
+      if (admin) return simulator
+        ? _t("This company name is already reserved in Bank Simulator. Choose Suggest a test name and enter your password again. If you already have an account, choose Sign in as Admin.")
+        : _t("This company name is already registered or reserved. Sign in as Admin with the existing key or ask ISECure to check the registration.");
+      break;
+    case "Signup failed, admin user already registered":
+      return _t("This Admin account already exists. Choose Sign in as Admin with its original email and API key.");
+    case "Signup failed, data user already registered":
+      return _t("This Data account already exists. Choose Connect existing Data account to finish verification or review access.");
+    case "Signup failed, must verify email and phone, before registering additional user":
+      return _t("Finish phone and email verification for the first account before adding another account.");
+    case "Signup failed, API Key does not match":
+    case "API Key not recognized":
+    case "Invalid parameter(s): ApiKey":
+      return _t("The API key does not match. Choose Start over and sign in with the key for this company and environment.");
+    case "Signup failed, company does not match":
+      return _t("Enter the exact company name used for the original registration.");
+    case "Signup failed, phone does not match":
+      return _t("Enter the phone number used for the original registration, including the country code.");
+    case "Signup failed, name does not match":
+      return _t("Enter the contact name used for the original registration.");
+    case "Invalid parameter(s): Phone":
+      return _t("Check the phone number. For a Finnish number, use +358 and omit the first 0.");
+    case "Invalid parameter(s): Email":
+    case "Invalid parameter(s): email":
+      return _t("Check the email address, including the part after @.");
+    case "Invalid parameter(s): Company":
+    case "Invalid parameter(s): Name":
+      return _t("Check the company and contact names. Both are required.");
+    case "Signup failed":
+      return _t("The identity service rejected registration. Check the phone number and email. If you already registered, sign in with the original key.");
+    case "Challenge verification failed.":
+      return _t("The registration security check failed. Enter your password again to start a new check.");
+  }
+  return _t("Registration could not be confirmed. Check for a verification message or ask ISECure to check your account before registering again.");
+}
 
 export class Setup extends Component {
   static template = "isecure_bank_statement.Setup";
@@ -43,8 +95,15 @@ export class Setup extends Component {
       start: "",
       register: false,
       existing: false,
+      finish: false,
       live: false,
     });
+    useEffect(
+      () => {
+        if (this.state.error) this.form.el?.querySelector('[role="alert"]')?.scrollIntoView({ block: "nearest" });
+      },
+      () => [this.state.error, this.state.busy],
+    );
     onWillStart(async () => {
       this.options = await this.orm.call(MODEL, "setup_options", []);
       this.state.start = this.options.today;
@@ -179,7 +238,22 @@ export class Setup extends Component {
   }
   account(mode) {
     this.state.role = mode === "data" ? "data" : "admin";
+    this.state.finish = false;
     this.state.register = mode === "register";
+    this.move("login");
+  }
+
+  suggestCompany() {
+    const field = this.form.el.elements.company;
+    field.value = "Odoo Test " + crypto.randomUUID().slice(0, 8);
+    this.identity = { ...this.identity, company: field.value };
+    field.focus();
+    this.state.error = "";
+  }
+  existingAccount() {
+    this.apiKey = null;
+    this.state.finish = this.state.role === "data";
+    this.state.register = false;
     this.move("login");
   }
 
@@ -210,28 +284,50 @@ export class Setup extends Component {
     const identity = {
       company: v.company.trim(),
       name: v.name.trim(),
-      phone: v.phone.trim(),
+      phone: register ? v.phone.replace(/\s/g, "") : v.phone.trim(),
       email: v.email.trim(),
     };
+    // Owl reapplies bound values on error. Keep edits, never passwords or codes.
+    this.identity = identity;
     if (!key || Object.values(identity).some((x) => !x)) {
       this.state.error = _t("Complete all account fields.");
       return;
     }
-    if (register && (v.password !== v.repeat || v.password.length < 20)) {
-      this.state.error = _t("Enter the same strong password twice, at least 20 characters.");
+    if (register && (!/^\+[1-9][0-9]{6,14}$/.test(identity.phone) || identity.phone.startsWith("+3580"))) {
+      this.state.error = _t("Enter + and the country code, then digits only. For a Finnish number, use +358 and omit the first 0.");
+      return;
+    }
+    if (register && v.password.length < 20) {
+      this.state.error = _t("Password too short. Use at least 20 characters.");
+      return;
+    }
+    if (register && v.password !== v.repeat) {
+      this.state.error = _t("The passwords do not match. Enter the same password twice.");
       return;
     }
     this.form.el.elements.password.value = "";
+    if (this.form.el.elements.key) this.form.el.elements.key.value = "";
     if (this.form.el.elements.repeat) this.form.el.elements.repeat.value = "";
-    this.identity = identity;
     if (role === "data" && !register && !v.finish) {
       this.data = { ...identity, api_key: key, password: v.password };
       this.move("confirm");
       return;
     }
-    await loadJS("/isecure_bank_statement/static/lib/setup-sdk.js");
+    try {
+      await loadJS("/isecure_bank_statement/static/lib/setup-sdk.js?v=6.1.0-2");
+    } catch {
+      this.state.error = _t("The ISECure sign-in tools could not load. Reload Odoo and try again. No details were sent.");
+      return;
+    }
     if (this.closed) return;
-    const client = new window.ISECureSetupSDK.WSChannel({
+    const { WSChannel, AxiosTransport } = window.ISECureSetupSDK || {};
+    if (!WSChannel || !AxiosTransport) {
+      this.state.error = _t("Reload Odoo to update the ISECure sign-in tools. No details were sent.");
+      return;
+    }
+    // The SDK retries 429 even for writes. Only the user should request another code or submission.
+    const transport = new AxiosTransport({ retries: 0 });
+    const client = new WSChannel({
       Company: identity.company,
       Name: identity.name,
       Email: identity.email,
@@ -242,17 +338,29 @@ export class Setup extends Component {
       Bank: bank,
       PublicKey: "",
       BaseUrl: bank === "simulator" ? TEST : LIVE,
-    });
+    }, { transport });
     this.client = client;
     if (register) {
-      const result = await client.register();
+      let result;
+      try {
+        result = await client.register();
+      } catch (error) {
+        if (!this.closed) this.state.error = registrationError(error, bank === "simulator", role === "admin");
+        this.client = null;
+        return;
+      }
+      if (this.closed) return;
       if (
-        result.ResponseCode !== "00" ||
-        !result.ApiKey ||
+        result?.ResponseCode !== "00" ||
+        typeof result.ApiKey !== "string" ||
+        !result.ApiKey.trim() ||
         result.ApiKey === "0" ||
         (key !== "0" && result.ApiKey !== key)
-      )
-        throw Error();
+      ) {
+        this.client = null;
+        this.state.error = registrationError(result, bank === "simulator", role === "admin");
+        return;
+      }
       this.apiKey = result.ApiKey;
       this.phonePending = /verify phone/i.test(result.ResponseText || "");
       if (role === "admin") {
@@ -273,7 +381,41 @@ export class Setup extends Component {
       this.phonePending = false;
       return this.authenticate({ status: "needs_phone_verification" });
     }
-    await this.authenticate(await this.client.login());
+    await this.signIn();
+  }
+
+  async signIn() {
+    let result;
+    try {
+      result = await this.client.login();
+    } catch (error) {
+      if (!this.closed) await this.signInFailed(error);
+      return;
+    }
+    await this.authenticate(result);
+  }
+
+  async signInFailed(error) {
+    const data = this.state.role === "data";
+    const registered = this.state.register;
+    await this.release();
+    if (this.closed) return;
+    this.data = null;
+    this.apiKey = null;
+    this.state.finish = data;
+    this.state.register = false;
+    this.move("login", registered
+      ? _t("Registration succeeded. Sign in with the saved API key to finish verification. Do not register again.")
+      : "");
+    if (error?.status === 429 || error?.reason === "too_many_attempts") {
+      this.state.error = _t("Too many sign-in attempts. Wait before signing in again.");
+    } else if (error?.status >= 500 || error instanceof TypeError) {
+      this.state.error = _t("Could not reach the sign-in service. Check your connection and sign in again later.");
+    } else {
+      this.state.error = this.state.bank === "simulator"
+        ? _t("Sign-in failed. Check the account type, email, password and API key for Bank Simulator. Live credentials belong to a separate environment.")
+        : _t("Sign-in failed. Check the account type, email, password and live ISECure API key. Simulator credentials belong to a separate environment.");
+    }
   }
 
   async authenticate(result) {
@@ -296,13 +438,7 @@ export class Setup extends Component {
       result.status !== "authenticated" ||
       (this.client.session.apiKey && this.client.session.apiKey !== this.apiKey)
     ) {
-      await this.release();
-      this.state.register = false;
-      this.data = null;
-      this.move("login");
-      this.state.error = _t("Sign-in failed. Check this account and use its existing API key.");
-      if (this.state.role === "admin") this.apiKey = null;
-      return;
+      return this.signInFailed(result);
     }
     if (this.state.role === "data") {
       await this.release();
@@ -319,7 +455,7 @@ export class Setup extends Component {
     return this.run(async () => {
       this.form.el.reset();
       this.state.message = "";
-      await this.authenticate(await this.client.login());
+      await this.signIn();
     });
   }
 
@@ -334,18 +470,19 @@ export class Setup extends Component {
       this.state.error = _t("Enter the six digits of the newest code.");
       return;
     }
+    if (status === "resume") return this.signIn();
     const actions = {
       needs_email_verification: () => client.verifyEmail(code),
       needs_phone_verification: () => client.verifyPhone(code),
       needs_mfa: () => client.submitMfaCode(code),
       needs_mfa_selection: () => client.selectMfaType(v.method),
-      resume: () => client.login(),
     };
     let result;
     try {
       result = await actions[status]();
     } catch (error) {
-      if (!this.codeStep) throw error;
+      if (this.closed) return;
+      if (!this.codeStep) return this.signInFailed(error);
       this.state.error =
         error?.status === 429
           ? _t("Too many attempts. Wait before trying again.")
@@ -354,6 +491,7 @@ export class Setup extends Component {
             );
       return;
     }
+    if (this.closed) return;
     if (this.codeStep && result.status === "failed") {
       if (result.reason === "already_verified") {
         this.state.status = "resume";
@@ -403,6 +541,7 @@ export class Setup extends Component {
   useData(register) {
     return this.run(async () => {
       await this.release();
+      this.state.finish = false;
       this.state.role = "data";
       this.state.register = register;
       this.move("login");

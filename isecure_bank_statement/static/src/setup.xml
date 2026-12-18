@@ -68,11 +68,15 @@
                 <p t-if="state.role==='admin'">This browser contacts ISECure directly. Odoo does not save Admin passwords or verification codes.</p>
                 <p t-else="">Use a dedicated Data password. Odoo needs this account to retrieve files after you sign out.</p>
                 <label>Company<input class="form-control" name="company" required="required" t-att-value="identity?.company || options.company"/></label>
+                <p t-if="state.register and state.role === 'admin' and state.bank === 'simulator'" class="small text-muted">For a new Bank Simulator account, use a unique test company name. This does not rename your Odoo company. Simulator and live accounts are separate.
+                  <button type="button" class="btn btn-link p-0" t-on-click="suggestCompany">Suggest a test name</button>
+                </p>
                 <label>Contact name<input class="form-control" name="name" required="required" t-att-value="identity?.name || ''"/></label>
                 <label>Email<input class="form-control" name="email" type="email" required="required" t-att-value="identity?.email || ''"/></label>
-                <label>Phone with country code<input class="form-control" name="phone" type="tel" required="required" t-att-value="identity?.phone || ''"/></label>
+                <label>Phone with country code<input class="form-control" name="phone" type="tel" placeholder="+358…" required="required" t-att-value="identity?.phone || ''"/></label>
+                <p t-if="state.register" class="small text-muted">Use the international format. For Finland, replace the first 0 with +358. We remove spaces before registration.</p>
                 <label t-if="!apiKey and !state.register">ISECure API key<input class="form-control" name="key" type="password" required="required" autocomplete="off"/></label>
-                <label t-if="state.role==='data' and !state.register"><input type="checkbox" name="finish"/> Finish verification of an existing Data account first</label>
+                <label t-if="state.role==='data' and !state.register"><input type="checkbox" name="finish" t-att-checked="state.finish"/> Finish verification of an existing Data account first</label>
                 <label>Password<input class="form-control" name="password" type="password" required="required" autocomplete="new-password"/></label>
                 <t t-if="state.register">
                   <p>Use at least 20 characters with uppercase and lowercase letters, digits and a special character.</p>
@@ -80,9 +84,11 @@
                   <p>Registration sends your details to ISECure and may send a verification email or SMS.</p>
                 </t>
                 <button class="btn btn-primary" type="submit"><t t-if="state.register">Register account</t><t t-elif="state.role==='admin'">Sign in</t><t t-else="">Review access</t></button>
+                <button type="button" t-if="state.register" class="btn btn-link" t-on-click="existingAccount"><t t-if="state.role==='admin'">Sign in as Admin</t><t t-else="">Connect existing Data account</t></button>
               </t>
               <t t-if="state.step==='key'">
                 <h4>Save your new API key</h4>
+                <p>Company · <strong t-esc="identity.company"/></p>
                 <p>Keep this key in a password manager before leaving this page. You will need it to reconnect.</p>
                 <input data-new-key="1" type="password" readonly="readonly" class="form-control mb-2" t-att-value="apiKey" t-on-focus="ev=>ev.target.select()"/>
                 <label><input type="checkbox" t-on-change="revealKey"/> Show API key for copying</label>
