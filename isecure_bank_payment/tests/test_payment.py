@@ -884,3 +884,127 @@ class TestPayment(AccountTestInvoicingCommon):
             with self.assertRaises(AccessError):
                 item.with_user(other).sign_payment(item.digest, "fake", "fake")
             self.assertEqual(item.state, "draft")
+
+    def test_all_processing_routes_bind_profile_kind_and_date(self):
+        from odoo.addons.isecure_bank_statement.banks import BANKS, PAYMENT_BANKS
+
+        expected = {
+            "nordea",
+            "osuuspankki",
+            "danskebank",
+            "sp",
+            "omasp",
+            "pop",
+            "aktia",
+            "alandsbanken",
+        }
+        self.assertEqual(PAYMENT_BANKS, expected)
+        today = fields.Date.today()
+        remote = self.api.get_profile.return_value
+        selected = (remote["payment_export_profile_id"], remote["profile_revision"])
+        config = {"payments": dict(upload="credit", feedback="status")}
+        with patch.dict(
+            "os.environ", ISECURE_ENABLE_PRODUCTION="yes", ISECURE_ENABLE_PAYMENT_UPLOADS="yes"
+        ):
+            for code in ("spankki", "holvi", "maventa", "mobilepay", "unknown", "shb", "seb"):
+                with self.assertRaises(Hold):
+                    sepa.route(code, config)
+            for code in sorted(expected):
+                cap = BANKS[code]
+                self.assertEqual(sepa.route(code, config), config["payments"])
+                conn = SimpleNamespace(
+                    iban=self.conn.iban,
+                    bank=code,
+                    company_id=self.conn.company_id,
+                    journal_id=self.conn.journal_id,
+                )
+                self.conn.journal_id.bank_account_id.bank_id.bic = cap.bic
+                _, body = processing.source(self.order, conn, today)
+                address = body["transfers"][0]["creditor"]["postal_address"]
+                if code in ("aktia", "pop"):
+                    self.assertNotIn("town_name", address)
+                    self.assertEqual(address["address_lines"], ["Demo 2", "20100 Turku"])
+                else:
+                    self.assertEqual(address["town_name"], "Turku")
+                dated = code in ("danskebank", "sp", "omasp", "pop", "aktia")
+                self.assertEqual(
+                    body["options"],
+                    [
+                        dict(
+                            option_type="proposed_submission_date",
+                            proposed_submission_date=today.isoformat(),
+                        )
+                    ]
+                    if dated
+                    else [],
+                )
+                for kind in ("unstructured", "creditor-reference"):
+                    data = dict(
+                        remote,
+                        bank_profile_id=cap.profile_id(kind),
+                        debtor_agent_bic=cap.bic,
+                        debtor_bank_agreement_id="900000123",
+                    )
+                    if code in ("sp", "omasp"):
+                        for wrong in ("too-short!", "123", "12345678/", None):
+                            with self.assertRaisesRegex(Hold, "nine-character"):
+                                processing.check_profile(
+                                    conn, dict(data, debtor_bank_agreement_id=wrong), selected, kind
+                                )
+                    processing.check_profile(conn, data, selected, kind)
+                    for other in expected - {code}:
+                        with self.assertRaises(Hold):
+                            processing.check_profile(
+                                conn,
+                                dict(data, bank_profile_id=BANKS[other].profile_id(kind)),
+                                selected,
+                                kind,
+                            )
+                    with self.assertRaises(Hold):
+                        processing.check_profile(
+                            conn, dict(data, xml_namespace="other"), selected, kind
+                        )
+                    with self.assertRaises(Hold):
+                        processing.check_profile(conn, data, selected, "unsupported")
+
+    def test_v3_approval_and_reports_require_original_version_and_identifiers(self):
+        item = self.prepare()
+        payload = base64.b64decode(item.payload)
+        report = self.report(item)
+        old = (
+            payload.replace(b"pain.001.001.09", b"pain.001.001.03")
+            .replace(b"BICFI", b"BIC")
+            .replace(b"OKOYFIHH", b"POPFFI22", 1)
+            .replace(b"<Dt>", b"")
+            .replace(b"</Dt>", b"")
+        )
+        status = report.replace(b"pain.002.001.10", b"pain.002.001.03").replace(
+            b"pain.001.001.09", b"pain.001.001.03"
+        )
+        today = fields.Date.today()
+        _, body = processing.source(self.order, self.conn, today)
+        conn = SimpleNamespace(
+            bank="pop",
+            iban=self.conn.iban,
+            journal_id=SimpleNamespace(
+                bank_account_id=SimpleNamespace(bank_id=SimpleNamespace(bic="POPFFI22"))
+            ),
+        )
+        self.assertEqual(sepa.verify(old, conn, body, today)[0], item.message)
+        with self.assertRaises(Hold):
+            sepa.verify(payload, conn, body, today)
+        with self.assertRaises(Hold):
+            sepa.verify(old, self.conn, body, today)
+        tree = feedback.parse(status)[1]
+        self.assertEqual(feedback.evaluate(tree, old)[0], "completed")
+        with self.assertRaises(Hold):
+            feedback.evaluate(tree, payload)
+        for bad in (
+            status.replace(item.message.encode(), b"other"),
+            status.replace(b"23.45", b"23.46"),
+            status.replace(b"</OrgnlTxRef>", b"<ReqdExctnDt>1999-01-01</ReqdExctnDt></OrgnlTxRef>"),
+            status.replace(b"pain.002.001.03", b"pain.002.001.10"),
+            status.replace(b"<TxSts>", b'<TxSts xmlns="urn:other">'),
+        ):
+            with self.assertRaises(Hold):
+                feedback.evaluate(feedback.parse(bad)[1], old)

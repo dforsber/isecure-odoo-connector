@@ -8,6 +8,7 @@ from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from uuid import UUID
 
+from odoo.addons.isecure_bank_statement.banks import BANKS, PAYMENT_BANKS, V3
 from odoo.addons.isecure_bank_statement.models import gateway
 from odoo.addons.isecure_bank_statement.models.camt import Hold, require
 from stdnum import iban
@@ -81,17 +82,30 @@ def _transfer(pay, conn, namespace):
             "reference_scheme_id": "SCOR",
             "reference": "".join(lines.communication.split()),
         }
+    address = {
+        "country_code": partner.country_id.code,
+        "town_name": partner.city,
+        "address_lines": [partner.street] + ([partner.street2] if partner.street2 else []),
+    }
+    bank = BANKS.get(conn.bank)
+    if bank and bank.pain == V3:
+        # The 2009 Finnish profiles accept only two unstructured address lines.
+        address.pop("town_name")
+        lines = [
+            ", ".join(address["address_lines"]),
+            " ".join(filter(None, (partner.zip, partner.city))),
+        ]
+        require(
+            all(len(line) <= 70 for line in lines), "Use two address lines of up to 70 characters."
+        )
+        address["address_lines"] = lines
     return {
         "external_id": "E2E-" + sepa.digest(f"{namespace}/{pay.id}".encode())[:31],
         "money": {"amount": format(Decimal(str(pay.amount)), ".2f"), "currency": "EUR"},
         "creditor": {
             "name": partner.name,
             "identifiers": [],
-            "postal_address": {
-                "country_code": partner.country_id.code,
-                "town_name": partner.city,
-                "address_lines": [partner.street] + ([partner.street2] if partner.street2 else []),
-            },
+            "postal_address": address,
         },
         "creditor_account": {
             "account_type": "iban",
@@ -126,11 +140,18 @@ def source(order, conn, today):
     transfers = [_transfer(pay, conn, namespace) for pay in order.payment_ids.sorted("id")]
     kinds = {t["remittance"]["remittance_type"] for t in transfers}
     require(len(kinds) == 1, "Use separate orders for messages and structured references.")
+    options = []
+    bank = BANKS.get(conn.bank)
+    if bank and bank.submission_date:
+        # Bind the actual proposed submission day into the approval digest.
+        options.append(
+            dict(option_type="proposed_submission_date", proposed_submission_date=today.isoformat())
+        )
     kind = "unstructured" if kinds.pop() == "unstructured" else "creditor-reference"
     return kind, {
         "requested_execution_date": min(days).isoformat(),
         "transfers": transfers,
-        "options": [],
+        "options": options,
     }
 
 
@@ -141,15 +162,26 @@ def fingerprint(body, route, selected):
 
 
 def check_profile(conn, remote, selected, kind):
-    banks = {
-        "osuuspankki": "op-c2b-v9-finland-sepa-",
-        "nordea": "nordea-ca-v9-finland-sepa-",
+    candidates = ("nordea", "osuuspankki") if conn.bank == "simulator" else (conn.bank,)
+    allowed = {
+        BANKS[code].profile_id(kind): BANKS[code]
+        for code in candidates
+        if code in PAYMENT_BANKS and BANKS[code].profile_id(kind)
     }
-    allowed = {prefix + kind for bank, prefix in banks.items() if conn.bank in (bank, "simulator")}
+    require(
+        isinstance(remote, dict) and isinstance(remote.get("bank_profile_id"), str),
+        "Processing did not return a bank profile. Check the profile ID and access.",
+    )
+    bank = allowed.get(remote["bank_profile_id"])
     require(
         remote.get("state") == "active"
         and (remote.get("payment_export_profile_id"), remote.get("profile_revision")) == selected
-        and remote.get("bank_profile_id") in allowed
+        and bank
+        and remote.get("renderer_profile_id", remote["bank_profile_id"])
+        == remote["bank_profile_id"]
+        and sepa.same_bic(remote.get("debtor_agent_bic"), bank.bic)
+        and remote.get("message_definition", bank.pain) == bank.pain
+        and remote.get("xml_namespace", sepa.PREFIX + bank.pain) == sepa.PREFIX + bank.pain
         and remote.get("debtor_account_currency") == "EUR"
         and remote.get("debtor_account_identifier") == conn.iban
         and sepa.same_bic(
@@ -157,6 +189,12 @@ def check_profile(conn, remote, selected, kind):
         ),
         "Check the active Processing profile, revision, bank, debtor IBAN, BIC and currency.",
     )
+    if bank.profile.endswith("-c2psp-v9"):
+        service_id = remote.get("debtor_bank_agreement_id")
+        require(
+            isinstance(service_id, str) and re.fullmatch(r"[a-zA-Z0-9]{9}", service_id),
+            "Check the nine-character service ID from your outgoing payments agreement in Processing.",
+        )
 
 
 @contextmanager

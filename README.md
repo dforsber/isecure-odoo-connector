@@ -10,7 +10,7 @@
 | `isecure_mobilepay` | Draft daily settlements and optionally collect invoice payments via Vipps ePayment. |
 | `isecure_reconciliation` | Shared receipts, exact matching and manual payment splits. Installs OCA Account Reconcile. |
 
-These add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. OP and Nordea still require live bank qualification.
+These add-ons are free under AGPL-3.0-or-later. Live use requires a paid ISECure subscription. Tested with Bank Simulator. Each bank agreement still needs live qualification.
 
 ## Release scope
 
@@ -29,8 +29,8 @@ As an accounting administrator, open **Invoicing → ISECure → ISECure Setup**
 You need Basic Accounting to import statements. If you cannot add a bank account, ask an administrator to open the EUR journal and set **Bank Account Number** to its IBAN. Save and reopen setup. Keep a separate journal for Bank Simulator.
 
 1. Choose the service and an unused EUR journal. For a first test, choose **Bank Simulator · gpgtest**. Select the option to create a simulator journal on success, or have a user with journal and bank account permissions create it first. Use the synthetic IBAN `FI2112345600000785`. For Maventa choose a purchase journal. For MobilePay choose a general journal. Neither provider requires a bank certificate.
-2. Use **Connect existing Data account** if your service is already enrolled. Otherwise register or sign in as Admin, complete the requested verification, and save the new tenant API key in a password manager. Registration alone does not include service activation. Use an authorized Web Services ID and activation code for Nordea or OP. Use the provider's own credentials for Maventa or MobilePay. Select one authorized ledger for MobilePay. Skip enrollment if already configured.
-3. Register a separate Data account for the tenant or use an existing one. Review the company, environment and journal. **Test and connect** checks a listing or provider readiness before saving access. No files are downloaded by this test. Configure the invoice or settlement source separately. Automatic collection stays off.
+2. Use **Connect existing Data account** if your service is already enrolled. Otherwise register or sign in as Admin, complete the requested verification, and save the new tenant API key in a password manager. Registration alone does not include service activation. For a certificate-based bank use the Web Services ID and activation code supplied by the bank. Use the provider's own credentials for Maventa or MobilePay. Select one authorized ledger for MobilePay. Skip enrollment if already configured.
+3. Register a separate Data account for the tenant or use an existing one. Review the company, environment and journal. **Test and connect** checks a listing or provider readiness before saving access. No files are downloaded by this test. Choose **Provider settings** on the saved connection to configure invoice or settlement accounting. Automatic collection stays off.
 4. To change the Data credentials, reopen Setup and choose **Reconnect**. **Disconnect** on a managed connection removes its saved Data access from this database and stops collection. It retains accounting history. Revoke remote credentials separately in ISECure if necessary.
 
 Bank Simulator and live bank accounts use separate ISECure environments. For a new simulator Admin, use **Suggest a test name** and save the exact name with your API key. This does not rename your Odoo company. A company name may already be reserved even if no key is available. If you have an account, choose **Sign in as Admin** with your original simulator details. If sign-in fails after registration, resume with the saved key instead of registering again.
@@ -38,6 +38,29 @@ Bank Simulator and live bank accounts use separate ISECure environments. For a n
 If you receive two codes, enter the newest one. **Verify code** lets you retry a rejected SMS, email or authenticator code on the same screen. **Restart verification** signs in again and may send another code. If you have closed the wizard, sign in as Admin or choose **Connect existing Data account** and check **Finish verification of an existing Data account first**. Use the original API key. Do not register twice.
 
 The browser uses the bundled ISECure JS SDK for interactive Admin login, MFA and enrollment. It sends these directly to the selected ISECure service. Odoo receives only the Data details needed for later work. Use separate passwords. The server encrypts the Data credentials in the database with a locally generated key outside the filestore. Ensure all workers share persistent Odoo data storage and protect and back up the key separately. Database exports alone cannot restore access. Keep HTTP bodies out of logs. This setup does not configure payment authorization, Processing profiles or signing permissions.
+
+## Choose a bank or reporting service
+
+The table describes what the connector can request. Your bank agreement and ISECure subscription determine which files you can actually receive. Only EUR statements in camt.053.001.02 XML are imported.
+
+| Service | File Exchange code | Statement label | Finnish SEPA payments |
+| --- | --- | --- | --- |
+| Aktia | `aktia` | camt.053.001.02 or XT | v3 |
+| Danske Bank | `danskebank` | camt.053.001.02 | v9 |
+| Holvi | `holvi` | camt.053.001.02 | No |
+| Nordea | `nordea` | camt.053.001.02 | v9 |
+| OmaSp | `omasp` | camt.053.001.02 or XT | v9 |
+| OP | `osuuspankki` | camt.053.001.02 TI or camt.053.001.02 | v9 |
+| POP Pankki | `pop` | camt.053.001.02 | v3 |
+| S-Pankki | `spankki` | camt.053.001.02 | No |
+| Säästöpankki | `sp` | XT or camt.053.001.02 | v9 |
+| Ålandsbanken | `alandsbanken` | camt.053.001.02 | v9 |
+
+Choose the exact listing label from your agreement during setup. Reconnecting preserves that label. Earlier connections keep their original camt.053.001.02 label. Holvi uses separate consent outside Odoo. Leave `ISECURE_ENABLE_HOLVI_READ` unset until the host has an activated Holvi File Exchange route and the customer has authorized access. Then set it to `yes` alongside production access.
+
+For **Maventa** use the production company UUID, user API key and vendor API key. Under **Provider settings** confirm the buyer, purchase journal, expense and tax accounts. Sending invoices requires separate authorization.
+
+For **Vipps MobilePay** use the reporting client ID and secret, one ledger ID, recipient handle, time zone and daily cutoff. In **Provider settings** enter that same ledger ID and choose separate clearing, sales receipts and fee accounts. Wallet payment links use a separate merchant setup. Setup checks readiness before replacing Data access. Existing connections can go straight to Data login without replacing the provider credentials.
 
 ## Practice with supplier invoices and MobilePay
 
@@ -88,7 +111,7 @@ The Maventa switches start off. Summary collection also works with a bank profil
 3. In **Invoicing → ISECure → Bank connections → New**, select the journal. Check the displayed IBAN, select the bank and enter the profile name and first booking date. If the IBAN is missing, update the journal and reselect it.
 4. Confirm the local profile matches before saving. The saved account and profile are fixed. Enable access and choose **Check for statements** to test the actual login and listing. This does not import any files.
 
-Administrators mount one private JSON file per connection in the absolute directory set by `ISECURE_PROFILES`. For example, the name `main_bank` selects `main_bank.json`. Limit read access to the Odoo service. Use the actual database, company ID, journal ID, unspaced IBAN and bank code (`simulator`, `osuuspankki` or `nordea`). Provision the six Data fields separately from any Admin login. Live connections also require `ISECURE_ENABLE_PRODUCTION=yes`.
+Administrators mount one private JSON file per connection in the absolute directory set by `ISECURE_PROFILES`. For example, the name `main_bank` selects `main_bank.json`. Limit read access to the Odoo service. Use the actual database, company ID, journal ID, unspaced IBAN and the exact bank code from the table above or `simulator`. Provision the six Data fields separately from any Admin login. Live connections also require `ISECURE_ENABLE_PRODUCTION=yes`.
 
 ```json
 {
@@ -119,7 +142,7 @@ Open `http://127.0.0.1:18069/odoo`. Sign in as `admin` with the generated passwo
 - **Statements** — Check for statements, download queued files and review the Statement inbox before importing.
 - **Payments** — On a confirmed SEPA order choose **Prepare for ISECure**. Review each payment and choose **Sign with PGP** on a configured connection. Use **Signing keys** to create, back up or restore your key. External signing remains available. Follow **Payment submissions**. A successful upload alone never posts payments.
 
-For a managed OP or Nordea connection, open **ISECure → Bank connections → Payment settings**. Enter existing Processing profile IDs, file types and approved signers, then choose **Check profiles** and **Save payment settings**. The setup owner needs Accounting Manager, Payments and ISECure payment setup access. See `PAYMENTS.md` for signing, supported formats and recovery. Live uploads are off by default.
+For a managed connection with payment support, open **ISECure → Bank connections → Payment settings**. Enter existing Processing profile IDs, file types and approved signers, then choose **Check profiles** and **Save payment settings**. The setup owner needs Accounting Manager, Payments and ISECure payment setup access. See `PAYMENTS.md` for signing, supported formats and recovery. Live uploads are off by default.
 
 ## Vipps MobilePay invoice links
 

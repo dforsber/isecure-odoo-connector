@@ -9,7 +9,8 @@ from hashlib import sha256
 
 from lxml import etree
 
-KIND = "camt.053.001.02"
+from ..banks import CAMT as KIND
+
 NS = "urn:iso:std:iso:20022:tech:xsd:" + KIND
 MAX_BYTES = 32 * 1024 * 1024
 

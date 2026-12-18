@@ -5,7 +5,8 @@
         <field name="inherit_id" ref="isecure_bank_statement.view_connection_form"/>
         <field name="arch" type="xml">
             <xpath expr="//form/header" position="inside">
-                <button name="action_payment_setup" string="Payment settings" type="object" groups="isecure_bank_payment.group_payment_setup" invisible="not id or not enabled or not managed or bank not in ('nordea','osuuspankki')"/>
+                <field name="payment_supported" invisible="1"/>
+                <button name="action_payment_setup" string="Payment settings" type="object" groups="isecure_bank_payment.group_payment_setup" invisible="not id or not enabled or not managed or not payment_supported"/>
             </xpath>
         </field>
     </record>

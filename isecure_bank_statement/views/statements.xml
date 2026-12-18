@@ -69,6 +69,7 @@
             <form delete="0" duplicate="0">
                 <header>
                     <field name="managed" invisible="1"/>
+                    <button name="action_provider_settings" type="object" class="btn-primary" string="Provider settings" groups="account.group_account_manager" invisible="not enabled or not id or bank not in ('maventa','mobilepay')"/>
                     <button name="action_disconnect" type="object" string="Disconnect" invisible="not managed" confirm="Remove the saved Data credentials from Odoo and stop reads? This retains imported records and does not close your ISECure account."/>
                     <button name="action_check" type="object" class="btn-primary" string="Check for statements" invisible="not enabled or not id or bank in ('maventa','mobilepay')"/>
                     <button name="action_download" type="object" string="Download queued files" invisible="not enabled or not id or bank in ('maventa','mobilepay')"/>
@@ -91,6 +92,7 @@
                         </group>
                         <group string="Connection">
                             <field name="bank" readonly="id"/>
+                            <field name="statement_type" invisible="not statement_type"/>
                             <field name="profile" invisible="managed" string="Data profile name" placeholder="Name from your administrator" readonly="id"/>
                             <field name="profile_status" invisible="1"/>
                             <div colspan="2" class="text-muted" invisible="id">

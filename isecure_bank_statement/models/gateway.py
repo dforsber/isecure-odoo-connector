@@ -78,6 +78,8 @@ def client_for(connection, *, profile=None, provider=None):
         "Install a compatible ISECure Python SDK 2.x.",
     )
     simulator = connection.bank == "simulator"
+    if connection.bank == "holvi":
+        require(os.getenv("ISECURE_ENABLE_HOLVI_READ") == "yes", "Holvi access is not active on this host.")
     if connection.bank in ("maventa", "mobilepay"):
         require(provider == connection.bank, "This connection can only read its own provider.")
     require(

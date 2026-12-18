@@ -81,6 +81,7 @@ export class Setup extends Component {
     this.form = useRef("form");
     this.state = useState({
       step: "choose",
+      statementType: "",
       bank: "simulator",
       journal: "",
       connection: "",
@@ -159,12 +160,14 @@ export class Setup extends Component {
   chooseConnection(ev) {
     this.state.connection = ev.target.value;
     this.state.bank = this.current?.bank || "simulator";
+    this.state.statementType = "";
     this.state.journal = "";
     this.state.start = this.current?.start || this.options.today;
     this.state.practice = false;
   }
   chooseChannel(ev) {
     this.state.bank = ev.target.value;
+    this.state.statementType = "";
     this.state.journal = "";
     this.state.practice = false;
   }
@@ -196,6 +199,7 @@ export class Setup extends Component {
     this.clean();
     Object.assign(this.state, {
       step: "choose",
+      statementType: "",
       bank: "simulator",
       journal: "",
       connection: "",
@@ -509,18 +513,29 @@ export class Setup extends Component {
     await this.authenticate(result);
   }
   reviewEnrollment() {
+    if (this.channel.enroll === false) return;
     return this.run(async () => {
       if (this.provider) {
-        const info = await this.client.getProviderConnection(this.state.bank);
+        let info;
+        try {
+          info = await this.client.getProviderConnection(this.state.bank);
+        } catch {
+          this.state.error = _t("Could not read the provider settings. Check your Admin access and subscription.");
+          return;
+        }
         if (
           info.ResponseCode !== "00" ||
           typeof info.Enrolled !== "boolean" ||
-          (info.Enrolled && !info.Version)
-        )
-          throw Error();
+          info.Environment !== "production" ||
+          !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(info.Version) ||
+          (info.Enrolled && info.Version === EMPTY_VERSION)
+        ) {
+          this.state.error = _t("Could not confirm the production provider settings. No credentials were changed.");
+          return;
+        }
         this.state.existing = info.Enrolled;
         this.change = {
-          expectedVersion: info.Enrolled ? info.Version : EMPTY_VERSION,
+          expectedVersion: info.Version,
           idempotencyKey: crypto.randomUUID(),
         };
       }
@@ -528,14 +543,28 @@ export class Setup extends Component {
     });
   }
   async enroll(v) {
+    if (this.channel.enroll === false) return;
     const bank = this.state.bank;
     this.form.el.reset();
     // One explicit mutation. Require fresh metadata after an uncertain result.
     this.move("admin");
-    const response = this.provider
-      ? await this.client.updateProviderConnection(bank, { ...v, Environment: "production" }, this.change)
-      : await this.client.enrollCert({ Company: this.identity.company, WsUserId: v.ws, Code: v.code });
-    if (response.ResponseCode !== "00") throw Error();
+    const change = this.change;
+    this.change = null;
+    try {
+      if (this.provider) {
+        const response = await this.client.updateProviderConnection(bank, { ...v, Environment: "production" }, change);
+        if (response.ResponseCode !== "00" || response.Enrolled !== true ||
+            response.Environment !== "production" || response.Version !== change.idempotencyKey) throw Error();
+      } else {
+        const response = await this.client.enrollCert({ Company: this.identity.company, WsUserId: v.ws, Code: v.code });
+        if (response.ResponseCode !== "00") throw Error();
+      }
+    } catch (error) {
+      this.state.error = [409, 412].includes(error?.status)
+        ? _t("The provider settings changed in another session. Choose Set up service to review the latest version.")
+        : _t("Enrollment could not be confirmed. Check the service in ISECure before trying again. Do not reuse a bank activation code.");
+      return;
+    }
     this.state.message = _t("Enrollment accepted. Connect Data access to test it.");
   }
   useData(register) {
@@ -561,6 +590,9 @@ export class Setup extends Component {
       data: this.data,
       consent: true,
     };
+    if (!this.current && this.channel.statements?.length) {
+      payload.statement_type = this.state.statementType || this.channel.statements[0];
+    }
     const body = new FormData();
     body.set("csrf_token", odoo.csrf_token);
     body.set("payload", JSON.stringify(payload));

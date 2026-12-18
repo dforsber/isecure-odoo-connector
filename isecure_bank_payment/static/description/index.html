@@ -9,7 +9,7 @@
     <img class="img-fluid w-100" src="payment_submissions.png"
          alt="Odoo payment submissions with amounts, bank statuses and the next step for each order"/>
     <p class="text-muted text-center">Payment submissions in Odoo 19 Community with synthetic data.</p>
-    <h3>Set up an OP or Nordea account</h3>
+    <h3>Set up your bank account</h3>
     <p>Connect a EUR journal with its IBAN and bank BIC through <strong>ISECure Setup</strong>.
     The person managing payment settings needs Accounting Manager, Payments and ISECure payment setup access.</p>
     <ol>
@@ -39,9 +39,10 @@
     <p>Self-hosted Odoo 19 Community, ISECure Bank Statements 19.0.1.7.1 or later,
     OCA SEPA Credit Transfer, GnuPG and ISECure Python SDK 2.3.0. This free add-on requires
     Processing access and either a File Exchange subscription or separate Bank Simulator access.</p>
-    <p>Supports EUR SEPA credit transfers from a Finnish IBAN using pain.001.001.09
-    and pain.002.001.10. Tested with Bank Simulator. Live uploads are off by default.
-    Verify your OP or Nordea agreement and bank acceptance before going live.</p>
+    <p>Finnish EUR SEPA profiles are available for Nordea, OP, Danske Bank, OmaSp,
+    Säästöpankki and Ålandsbanken (v9), plus Aktia and POP Pankki (v3).
+    These Processing profiles are experimental. Live uploads are off by default.
+    Confirm the agreement, file types and bank acceptance before going live.</p>
     <h3>Data shared with ISECure</h3>
     <p>Preparation sends payment and beneficiary details to production Processing before signing. Use synthetic data for simulator tests. Approved uploads send the XML, including account, beneficiary and payment details,
     plus detached signatures through ISECure to the selected bank. The service uses

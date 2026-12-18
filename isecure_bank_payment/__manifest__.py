@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 {
     "name": "ISECure Payment Uploads",
-    "version": "19.0.1.5.1",
+    "version": "19.0.1.6.0",
     "category": "Accounting/Accounting",
     "summary": "Review and submit signed SEPA payment orders and follow bank feedback",
     "description": """

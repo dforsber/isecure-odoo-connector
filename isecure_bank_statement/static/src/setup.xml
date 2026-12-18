@@ -30,10 +30,20 @@
                   </option>
                 </select>
               </label>
-              <p t-if="!channel.allowed" class="alert alert-warning">This host does not allow setup for this service. No credentials will be requested.</p>
+              <p t-if="!channel.allowed" class="alert alert-warning"><t t-if="state.bank==='holvi'">Holvi requires separate activation and is unavailable on this host.</t><t t-else="">This host does not allow setup for this service. No credentials will be requested.</t></p>
               <t t-elif="current"><p>Replace access for <strong t-esc="current.name"/>. The journal and import history stay the same.</p></t>
               <t t-else="">
                 <p t-if="state.bank==='simulator'" class="alert alert-info">Use a dedicated EUR bank journal with test IBAN <strong>FI2112345600000785</strong>. No bank agreement is needed. Practice imports create accounting records.</p>
+                <t t-if="channel.statements and channel.statements.length">
+                  <p t-if="channel.payment_format">Bank statements and SEPA payments (<t t-esc="channel.payment_format"/>). Payments require the Payment Uploads app and an approved Processing profile.</p>
+                  <p t-else="">Bank statements only. Payment uploads are unavailable for this bank.</p>
+                  <p t-if="!channel.enroll">Activate Holvi in ISECure first, then connect your Data account.</p>
+                  <label t-if="channel.statements.length > 1">Statement file type from your bank agreement
+                    <select class="form-select" name="statementType" t-on-change="(ev) => this.state.statementType = ev.target.value">
+                      <option t-foreach="channel.statements" t-as="label" t-key="label" t-att-value="label" t-att-selected="label === (state.statementType || channel.statements[0])" t-esc="label"/>
+                    </select>
+                  </label>
+                </t>
                 <label>EUR journal
                   <select class="form-select" name="journal" t-model="state.journal">
                     <option value="">Choose an unused journal</option>
@@ -41,8 +51,8 @@
                     <option t-foreach="available" t-as="j" t-key="j.id" t-att-value="j.id"><t t-esc="j.name"/> <t t-esc="j.iban || ''"/></option>
                   </select>
                 </label>
-                <p t-if="channel.kind==='purchase'">Choose the purchase journal for supplier invoices.</p>
-                <p t-if="channel.kind==='general'">Choose the general journal for settlements.</p>
+                <p t-if="channel.kind==='purchase'">Choose an unused EUR purchase journal. Have your Maventa company UUID, user API key and vendor API key ready for first-time enrollment.</p>
+                <p t-if="channel.kind==='general'">Choose an unused EUR general journal. Have your Vipps MobilePay client credentials and settlement calendar ready.</p>
                 <button type="button" class="btn btn-link px-0 mb-2" t-on-click="editJournals">Create or edit journals</button>
                 <p t-if="bankHint" role="status" class="alert alert-warning" t-esc="bankHint"/>
                 <label t-if="state.bank==='simulator' and options.practice"><input type="checkbox" t-model="state.practice"/> Include practice invoices and settlements (dataset 42, from 10 August 2026)</label>
@@ -117,7 +127,7 @@
                 <h4>Admin signed in</h4>
                 <p>If your service is already enrolled, continue directly to Data access.</p>
                 <div class="d-grid gap-2">
-                  <button type="button" class="btn btn-outline-primary" t-on-click="reviewEnrollment">Set up service</button>
+                  <button type="button" class="btn btn-outline-primary" t-if="channel.enroll !== false" t-on-click="reviewEnrollment">Set up service</button>
                   <button type="button" class="btn btn-primary" t-on-click="()=>this.useData(false)">Use existing Data account</button>
                   <button type="button" class="btn btn-outline-primary" t-on-click="()=>this.useData(true)">Register Data account</button>
                 </div>
@@ -131,17 +141,18 @@
                 <h4>Authorize <t t-esc="channel.label"/></h4>
                 <p t-if="provider and state.existing" class="alert alert-warning">This will replace the existing provider credentials for the ISECure account.</p>
                 <t t-if="state.bank==='maventa'">
-                  <label>Company UUID<input class="form-control" name="CompanyUuid" required="required"/></label>
+                  <label>Company UUID<input class="form-control" name="CompanyUuid" required="required" pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"/></label>
                   <label>User API key<input class="form-control" name="UserApiKey" required="required" type="password"/></label>
                   <label>Vendor API key<input class="form-control" name="VendorApiKey" required="required" type="password"/></label>
                 </t>
                 <t t-elif="state.bank==='mobilepay'">
+                  <p>Use your reporting credentials for one ledger. Enter its local cutoff time. Payment links use separate merchant settings.</p>
                   <label>Client ID<input class="form-control" name="ClientId" required="required"/></label>
                   <label>Client secret<input class="form-control" name="ClientSecret" type="password" required="required"/></label>
                   <label>Ledger ID<input class="form-control" name="LedgerId" required="required"/></label>
                   <label>Recipient handle<input class="form-control" name="RecipientHandle" required="required"/></label>
                   <label>Ledger timezone<input class="form-control" name="LedgerTimezone" required="required" value="Europe/Helsinki"/></label>
-                  <label>Ledger cutoff<input class="form-control" name="LedgerCutoff" required="required" placeholder="00:00"/></label>
+                  <label>Ledger cutoff<input class="form-control" name="LedgerCutoff" type="time" required="required" step="60"/></label>
                 </t>
                 <t t-else="">
                   <label>Web Services user ID<input class="form-control" name="ws" required="required"/></label>
@@ -156,6 +167,7 @@
                 <p><t t-esc="data?.email"/> · <t t-esc="journal.iban || journal.name"/></p>
                 <p>Odoo will test Data access with ISECure, then save the encrypted Data credentials and enable manual reads. This test does not download files or send payments.</p>
                 <label><input type="checkbox" required="required"/> I authorize Data access for this company and journal.</label>
+                <p t-if="provider">After connecting, open Provider settings to finish the accounting setup. Check your accounts before enabling imports.</p>
                 <button class="btn btn-primary" type="submit">Test and connect</button>
               </t>
               <button type="button" class="btn btn-link ms-2 mt-1" t-on-click="reset">Start over</button>

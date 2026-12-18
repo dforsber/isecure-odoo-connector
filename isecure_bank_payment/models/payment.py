@@ -151,7 +151,7 @@ class Payment(models.Model):
                     (accounting or processing.binding(profile, kind) == selected)
                     and processing.fingerprint(body, self.route_digest, selected)
                     == self.source_digest,
-                    "Processing profile or order changed. Do not send this file.",
+                    "The profile, order or proposed submission day changed. Do not send this file.",
                 )
             else:
                 require(

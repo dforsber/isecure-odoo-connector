@@ -153,3 +153,89 @@ class TestSetup(TransactionCase):
         with self.assertRaises(Hold):
             gateway.read_profile(row)
         self.assertEqual(item.ciphertext, "tampered")
+
+    def test_registry_and_file_labels(self):
+        from stdnum import iban
+        from ..banks import BANKS, CAMT
+
+        expected = {
+            "nordea",
+            "osuuspankki",
+            "danskebank",
+            "aktia",
+            "pop",
+            "spankki",
+            "sp",
+            "omasp",
+            "holvi",
+            "alandsbanken",
+        }
+        self.assertEqual(set(BANKS), expected)
+        channels = {row["id"]: row for row in self.model.setup_options()["channels"]}
+        self.assertEqual(set(channels), expected | {"maventa", "mobilepay", "simulator"})
+        self.assertEqual(channels["maventa"]["kind"], "purchase")
+        self.assertEqual(channels["mobilepay"]["kind"], "general")
+        with patch.object(type(self.model), "_setup_channels", lambda model: expected):
+            for i, code in enumerate(sorted(expected), 1):
+                with self.subTest(code=code):
+                    account = f"{i:014}"
+                    number = "FI" + iban.calc_check_digits("FI00" + account) + account
+                    j = self.env["account.journal"].create(
+                        dict(name=code, type="bank", bank_acc_number=number)
+                    )
+                    self.payload.update(bank=code, journal=j.id, iban=number)
+                    with self.assertRaises(Hold):
+                        self.model._setup_save(dict(self.payload, statement_type="pain.001.001.09"))
+                    row = self.save()
+                    wire = {"sp": "XT", "osuuspankki": CAMT + " TI"}.get(code, CAMT)
+                    self.assertEqual(row._statement_kind(), wire)
+                    self.assertEqual(channels[code]["enroll"], code != "holvi")
+                    self.assertEqual(gateway.read_profile(row)["binding"]["bank"], code)
+                    with self.assertRaises(AccessError):
+                        row.write({"statement_type": CAMT})
+                    self.payload.update(id=row.id, revision=row._setup_revision())
+                    with self.assertRaises(Hold):
+                        self.model._setup_save(dict(self.payload, statement_type=CAMT))
+                    self.assertEqual(self.save()._statement_kind(), wire)
+                    row.action_disconnect()
+                    self.payload.update(id=0, revision="")
+
+    def test_provider_readiness_and_accounting_handoff(self):
+        for provider, kind in (("mobilepay", "general"), ("maventa", "purchase")):
+            j = self.env["account.journal"].create(dict(name=provider, type=kind))
+            self.payload.update(bank=provider, journal=j.id, iban=False, id=0, revision="")
+            with patch.object(gateway, "session") as session:
+                check = session.return_value.__enter__.return_value.check_provider_connection
+                ok = dict(ResponseCode="00", Ready=True, Environment="production")
+                for bad in (
+                    None,
+                    {},
+                    dict(ok, Ready=False),
+                    dict(ok, Ready=1),
+                    dict(ok, Environment="stage"),
+                    dict(ok, ResponseCode="01"),
+                ):
+                    check.return_value = bad
+                    with self.assertRaises(Hold), self.env.cr.savepoint():
+                        self.model._setup_save(self.payload)
+                    self.assertFalse(self.model.search_count([("journal_id", "=", j.id)]))
+                check.return_value = ok
+                row = self.model.browse(self.model._setup_save(self.payload))
+                check.assert_called_with(provider)
+                model = "isecure." + provider + ".source"
+                if model in self.env:
+                    action = row.action_provider_settings()
+                    self.assertEqual(action["res_model"], model)
+                    self.assertEqual(action["context"]["default_connection_id"], row.id)
+                    self.assertEqual(action["context"]["default_journal_id"], j.id)
+                    self.assertFalse(action["res_id"])
+                self.payload.update(id=row.id, revision=row._setup_revision())
+                check.return_value = dict(ok, Ready=False)
+                with self.assertRaises(Hold), self.env.cr.savepoint():
+                    self.model._setup_save(
+                        dict(self.payload, data=dict(self.payload["data"], name="other"))
+                    )
+                self.assertEqual(gateway.read_profile(row)["data"], self.payload["data"])
+                row.action_disconnect()
+                with self.assertRaises(UserError):
+                    row.action_provider_settings()

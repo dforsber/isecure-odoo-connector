@@ -9,10 +9,11 @@ from hashlib import sha256
 
 from lxml import etree
 from odoo import tools
+from odoo.addons.isecure_bank_statement.banks import BANKS, PAYMENT_BANKS, V3, V9
 from odoo.addons.isecure_bank_statement.models.camt import Hold, require
 from stdnum import iban
 
-PAIN = "pain.001.001.09"
+PAIN = V9
 STATUS = "pain.002.001.10"
 PREFIX = "urn:iso:std:iso:20022:tech:xsd:"
 P = {"": PREFIX + PAIN}
@@ -23,7 +24,7 @@ def route(bank, profile):
     if bank == "simulator":
         return {"upload": PAIN, "feedback": STATUS}
     require(
-        bank in ("osuuspankki", "nordea")
+        bank in PAYMENT_BANKS
         and os.getenv("ISECURE_ENABLE_PAYMENT_UPLOADS") == "yes"
         and os.getenv("ISECURE_ENABLE_PRODUCTION") == "yes",
         "Live payments are disabled. Ask the administrator to verify the bank agreement.",
@@ -44,7 +45,13 @@ def route(bank, profile):
 
 
 def same_bic(left, right):
-    return bool(left and right and left.removesuffix("XXX") == right.removesuffix("XXX"))
+    return bool(
+        isinstance(left, str)
+        and isinstance(right, str)
+        and left
+        and right
+        and left.removesuffix("XXX") == right.removesuffix("XXX")
+    )
 
 
 def verify(raw, conn, body, today, legacy=False):
@@ -53,36 +60,40 @@ def verify(raw, conn, body, today, legacy=False):
         root = etree.fromstring(raw, etree.XMLParser(resolve_entities=False, no_network=True))
     except etree.XMLSyntaxError:
         raise Hold("Unreadable payment XML.") from None
-    with tools.file_open(
-        "account_banking_sepa_credit_transfer/data/pain.001.001.09.xsd", "rb"
-    ) as source:
+    require(conn.bank == "simulator" or conn.bank in PAYMENT_BANKS, "Unsupported payment bank.")
+    pain = PAIN if conn.bank == "simulator" else BANKS[conn.bank].pain
+    ns = {"": PREFIX + pain}
+    bic_tag = "BIC" if pain == V3 else "BICFI"
+    date_path = "ReqdExctnDt" if pain == V3 else "ReqdExctnDt/Dt"
+    with tools.file_open(f"account_banking_sepa_credit_transfer/data/{pain}.xsd", "rb") as source:
         schema = etree.XMLSchema(etree.parse(source))
     require(
         not root.getroottree().docinfo.doctype and schema.validate(root),
-        "Expected a valid pain.001.001.09 file.",
+        f"Expected a valid {pain} file for the selected bank.",
     )
-    init = root.find("CstmrCdtTrfInitn", P)
-    header = init.find("GrpHdr", P)
-    message = header.findtext("MsgId", namespaces=P)
-    created = header.findtext("CreDtTm", namespaces=P)
+    init = root.find("CstmrCdtTrfInitn", ns)
+    header = init.find("GrpHdr", ns)
+    message = header.findtext("MsgId", namespaces=ns)
+    created = header.findtext("CreDtTm", namespaces=ns)
     require(re.fullmatch(r"[a-zA-Z0-9._-]{1,35}", message), "Invalid payment message ID.")
     rows = []
     total = Decimal(0)
     remaining = {t["external_id"]: t for t in body["transfers"]}
     batches = set()
-    for block in init.findall("PmtInf", P):
-        batch = block.findtext("PmtInfId", namespaces=P)
+    for block in init.findall("PmtInf", ns):
+        batch = block.findtext("PmtInfId", namespaces=ns)
         require(batch and batch not in batches, "Duplicate payment batch.")
         batches.add(batch)
-        debtor = block.findtext("DbtrAcct/Id/IBAN", namespaces=P)
-        bic = block.findtext("DbtrAgt/FinInstnId/BICFI", namespaces=P)
+        debtor = block.findtext("DbtrAcct/Id/IBAN", namespaces=ns)
+        bic = block.findtext("DbtrAgt/FinInstnId/" + bic_tag, namespaces=ns)
         require(
             debtor == conn.iban
             and iban.is_valid(debtor)
-            and same_bic(bic, conn.journal_id.bank_account_id.bank_id.bic),
+            and same_bic(bic, conn.journal_id.bank_account_id.bank_id.bic)
+            and (conn.bank == "simulator" or same_bic(bic, BANKS[conn.bank].bic)),
             "The debtor IBAN or BIC differs from the journal.",
         )
-        when = block.findtext("ReqdExctnDt/Dt", namespaces=P)
+        when = block.findtext(date_path, namespaces=ns)
         require(
             when
             and (legacy or when == body["requested_execution_date"])
@@ -90,18 +101,18 @@ def verify(raw, conn, body, today, legacy=False):
             "The execution date has passed. Prepare a new order.",
         )
         require(
-            block.findtext("PmtMtd", namespaces=P) == "TRF"
-            and block.findtext("PmtTpInf/SvcLvl/Cd", namespaces=P) == "SEPA"
-            and block.findtext("ChrgBr", namespaces=P) == "SLEV",
+            block.findtext("PmtMtd", namespaces=ns) == "TRF"
+            and block.findtext("PmtTpInf/SvcLvl/Cd", namespaces=ns) == "SEPA"
+            and block.findtext("ChrgBr", namespaces=ns) == "SLEV",
             "Only ordinary EUR SEPA transfers are supported.",
         )
         subtotal = Decimal(0)
-        txs = block.findall("CdtTrfTxInf", P)
+        txs = block.findall("CdtTrfTxInf", ns)
         for tx in txs:
-            key = tx.findtext("PmtId/EndToEndId", namespaces=P)
+            key = tx.findtext("PmtId/EndToEndId", namespaces=ns)
             transfer = remaining.pop(key, None)
-            amt = tx.find("Amt/InstdAmt", P)
-            account = tx.findtext("CdtrAcct/Id/IBAN", namespaces=P)
+            amt = tx.find("Amt/InstdAmt", ns)
+            account = tx.findtext("CdtrAcct/Id/IBAN", namespaces=ns)
             require(
                 transfer
                 and (not legacy or transfer["date"] == when)
@@ -113,10 +124,14 @@ def verify(raw, conn, body, today, legacy=False):
                 and (
                     legacy
                     or (
-                        tx.findtext("Cdtr/Nm", namespaces=P) == transfer["creditor"]["name"]
-                        and same_bic(
-                            tx.findtext("CdtrAgt/FinInstnId/BICFI", namespaces=P),
-                            transfer["creditor_agent"]["bic"],
+                        tx.findtext("Cdtr/Nm", namespaces=ns) == transfer["creditor"]["name"]
+                        and (
+                            same_bic(
+                                tx.findtext("CdtrAgt/FinInstnId/" + bic_tag, namespaces=ns),
+                                transfer["creditor_agent"]["bic"],
+                            )
+                            if transfer.get("creditor_agent")
+                            else tx.find("CdtrAgt", ns) is None
                         )
                     )
                 ),
@@ -124,14 +139,14 @@ def verify(raw, conn, body, today, legacy=False):
             )
             if not legacy:
                 rem = transfer["remittance"]
-                free = tx.findall("RmtInf/Ustrd", P)
-                refs = tx.findall("RmtInf/Strd", P)
+                free = tx.findall("RmtInf/Ustrd", ns)
+                refs = tx.findall("RmtInf/Strd", ns)
                 if "reference" in rem:
                     require(
                         not free
                         and len(refs) == 1
-                        and refs[0].findtext("CdtrRefInf/Ref", namespaces=P) == rem["reference"]
-                        and refs[0].findtext("CdtrRefInf/Tp/CdOrPrtry/Cd", namespaces=P) == "SCOR",
+                        and refs[0].findtext("CdtrRefInf/Ref", namespaces=ns) == rem["reference"]
+                        and refs[0].findtext("CdtrRefInf/Tp/CdOrPrtry/Cd", namespaces=ns) == "SCOR",
                         "The creditor reference differs from the order.",
                     )
                 else:
@@ -140,17 +155,17 @@ def verify(raw, conn, body, today, legacy=False):
                         "The payment message differs from the order.",
                     )
             subtotal += Decimal(amt.text)
-            rows.append((when, tx.findtext("Cdtr/Nm", namespaces=P), account, amt.text, key))
+            rows.append((when, tx.findtext("Cdtr/Nm", namespaces=ns), account, amt.text, key))
         require(
-            len(txs) == int(block.findtext("NbOfTxs", "0", P))
-            and subtotal == Decimal(block.findtext("CtrlSum", "-1", P)),
+            len(txs) == int(block.findtext("NbOfTxs", "0", ns))
+            and subtotal == Decimal(block.findtext("CtrlSum", "-1", ns)),
             "Payment batch totals differ.",
         )
         total += subtotal
     require(
         not remaining
-        and len(rows) == int(header.findtext("NbOfTxs", namespaces=P))
-        and total == Decimal(header.findtext("CtrlSum", "-1", P)),
+        and len(rows) == int(header.findtext("NbOfTxs", namespaces=ns))
+        and total == Decimal(header.findtext("CtrlSum", "-1", ns)),
         "Payment order totals differ.",
     )
     return message, created, rows, total
@@ -163,7 +178,9 @@ def signatures(value):
         value and len(value) <= 256 * 1024,
         "Paste the detached ASCII-armored signatures.",
     )
-    blocks = re.findall(r"-----BEGIN PGP SIGNATURE-----.*?-----END PGP SIGNATURE-----", value, re.DOTALL)
+    blocks = re.findall(
+        r"-----BEGIN PGP SIGNATURE-----.*?-----END PGP SIGNATURE-----", value, re.DOTALL
+    )
     require(
         1 <= len(blocks) <= 64
         and "".join("".join(blocks).split()) == "".join(value.split())

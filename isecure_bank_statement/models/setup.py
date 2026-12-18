@@ -7,6 +7,7 @@ import uuid
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from ..banks import BANKS as LIVE_BANKS
 from . import gateway, vault
 from .camt import require
 from .connection import BANKS, PROVIDERS
@@ -28,7 +29,9 @@ class Setup(models.Model):
     def _setup_channels(self):
         channels = {"simulator"}
         if os.getenv("ISECURE_ENABLE_PRODUCTION") == "yes":
-            channels.update(("nordea", "osuuspankki", "maventa", "mobilepay"))
+            channels.update((*LIVE_BANKS, *PROVIDERS))
+            if os.getenv("ISECURE_ENABLE_HOLVI_READ") != "yes":
+                channels.discard("holvi")
         if os.getenv("ISECURE_ENABLE_MAVENTA_READ") == "yes":
             channels.add("maventa")
         return channels
@@ -53,7 +56,15 @@ class Setup(models.Model):
             company_id=company.id,
             today=fields.Date.to_string(fields.Date.context_today(self)),
             channels=[
-                dict(id=k, label=v, kind=PROVIDERS.get(k, "bank"), allowed=k in channels)
+                dict(
+                    id=k,
+                    label=v,
+                    kind=PROVIDERS.get(k, "bank"),
+                    allowed=k in channels,
+                    statements=LIVE_BANKS[k].statements if k in LIVE_BANKS else (),
+                    payment_format=LIVE_BANKS[k].pain if k in LIVE_BANKS else None,
+                    enroll=k not in LIVE_BANKS or LIVE_BANKS[k].certificate,
+                )
                 for k, v in BANKS
             ],
             journals=[
@@ -105,8 +116,12 @@ class Setup(models.Model):
             if provider:
                 result = client.check_provider_connection(provider)
                 require(
-                    result.get("ResponseCode") == "00" and result.get("Ready") is True,
-                    "The provider is not ready. Check its enrollment and subscription.",
+                    isinstance(result, dict)
+                    and result.get("ResponseCode") == "00"
+                    and result.get("Ready") is True
+                    and result.get("Environment") == "production",
+                    "The provider is not ready. Check production enrollment, the subscription "
+                    "and the Data account for this company.",
                 )
             else:
                 gateway.references(client, self._statement_kind())
@@ -117,7 +132,7 @@ class Setup(models.Model):
         self._setup_manager()
         require(
             type(payload) is dict
-            and set(payload)
+            and set(payload) - {"statement_type"}
             == {
                 "company",
                 "bank",
@@ -139,6 +154,13 @@ class Setup(models.Model):
             and bank in self._setup_channels(),
             "Check your active company and provider.",
         )
+        capability = LIVE_BANKS.get(bank)
+        label = payload.get("statement_type")
+        if label is not None:
+            require(
+                not payload["id"] and capability and label in capability.statements,
+                "Choose a statement file type from your bank agreement.",
+            )
         data = payload["data"]
         require(
             type(data) is dict
@@ -203,6 +225,7 @@ class Setup(models.Model):
                 company_id=self.env.company.id,
                 journal_id=journal.id,
                 bank=bank,
+                statement_type=label or (capability.statements[0] if capability else False),
                 profile=vault.PREFIX + uuid.uuid4().hex,
                 start_date=fields.Date.to_date(payload["start"]),
             )
@@ -221,6 +244,27 @@ class Setup(models.Model):
         row.sudo().write({"last_result": False, "last_check": False, "last_date": False})
         row.invalidate_recordset(["profile_status"])
         return row.id
+
+    def action_provider_settings(self):
+        """Continue to accounting setup without creating or enabling a source implicitly."""
+        self.ensure_one()
+        self._setup_manager()
+        self.check_access("write")
+        if self.bank not in PROVIDERS or not self.enabled or self.company_id != self.env.company:
+            raise UserError(self.env._("Choose an enabled provider in your active company."))
+        self._validate_binding()
+        model = f"isecure.{self.bank}.source"
+        if model not in self.env:
+            raise UserError(self.env._("Install the matching ISECure provider app first."))
+        source = self.env[model].search([("connection_id", "=", self.id)], limit=1)
+        source.check_access("write" if source else "create")
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": model,
+            "res_id": source.id or False,
+            "views": [(False, "form")],
+            "context": {"default_connection_id": self.id, "default_journal_id": self.journal_id.id},
+        }
 
     def action_disconnect(self):
         self.ensure_one()

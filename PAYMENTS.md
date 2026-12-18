@@ -28,16 +28,16 @@ The encrypted key is stored in this browser under the Odoo origin, database, com
 
 ## Payment settings in Odoo
 
-Use an active OP or Nordea account connected through ISECure Setup. Ask your Odoo administrator to grant the person managing the connection **Accounting Manager**, **Payments** and **ISECure payment setup**. Grant **ISECure payment approval** separately to designated signers who also have Accounting Manager and Payments access.
+Use an active account with a supported SEPA profile connected through ISECure Setup. Ask your Odoo administrator to grant the person managing the connection **Accounting Manager**, **Payments** and **ISECure payment setup**. Grant **ISECure payment approval** separately to designated signers who also have Accounting Manager and Payments access.
 
 You need Processing access and an active export profile for this debtor. Ask your ISECure administrator for its ID. Checking an ID reads the current agreement. Creating a new agreement remains an administrator task.
 
 1. In **Invoicing → ISECure → Bank connections**, open the bank connection and choose **Payment settings**. Check the IBAN and make sure the journal’s bank has a BIC.
-2. Enter the existing Processing profile ID for messages, references or both. Copy the two file type labels from your bank agreement.
+2. Enter the existing Processing profile ID for messages, references or both. Copy the two file type labels from your bank agreement. For OmaSp and Säästöpankki check that the Processing profile uses the nine-character service ID from your outgoing payments agreement.
 3. Add each signer and the full public fingerprint shown in Signing keys. Mark mandatory signers and choose how many distinct signatures the bank requires. Register those public keys through ISECure Admin separately.
 4. Choose **Check profiles**. Review the retrieved revisions, journal and signers. **Save payment settings** verifies them again. It creates no payment. Changing the Data account clears its saved settings. Resolve outstanding submissions before changing policies.
 
-If the button is missing, check your setup permission, active company and connection. The button appears on enabled OP or Nordea connections created through ISECure Setup. The simulator uses a separate test workflow. After saving, continue to **Submit a payment**. The two file-based sections below are for installations managed by the server operator.
+If the button is missing, check your setup permission, active company and connection. The button appears on enabled payment-capable connections created through ISECure Setup. The simulator uses a separate test workflow. After saving, continue to **Submit a payment**. The two file-based sections below are for installations managed by the server operator.
 
 ## File-based connections only · signing
 
@@ -64,7 +64,7 @@ The server refuses manual signature pasting for these payments. A policy change 
 ## File-based connections only · Processing
 
 1. Set up a production Data account with Processing access. Use `client.processing().configure_profile(...)` for the bank agreement and debtor settings. Use `list_profiles()` to find existing profiles. Keep each profile ID and revision together. Confirm the debtor IBAN, BIC, bank and currency against the journal.
-2. Add the following object to the protected connection profile. Replace the placeholders with the returned UUIDs and decimal revision strings. Include only the formats you have configured. The connector uses the OP C2B or Nordea CA Finnish SEPA v9 profile matching the payment message type. Confirm the qualification status and bank acceptance separately.
+2. Add the following object to the protected connection profile. Replace the placeholders with the returned UUIDs and decimal revision strings. Include only the formats you have configured. The connector uses the bank-specific Finnish SEPA profile matching the payment message type. Confirm the qualification status and bank acceptance separately.
 3. Use trusted beneficiary accounts with BIC, name, street, city and country. Split orders by execution date and message type. Each structured payment needs one SCOR reference.
 
 ```json
@@ -110,14 +110,14 @@ Set `ISECURE_PROFILES` to an absolute, private directory. Mount one read-only UT
 
 | JSON object | Fields |
 | --- | --- |
-| `binding` | Exact `database`, integer `company_id` and `journal_id`, uppercase `iban` without spaces and `bank` set to `simulator`, `osuuspankki` or `nordea`. |
+| `binding` | Exact `database`, integer `company_id` and `journal_id`, uppercase `iban` without spaces and `bank` set to `simulator` or the supported File Exchange code in the README. |
 | `data` | Non-empty strings for `api_key`, `company`, `email`, `name`, `password` and `phone`. |
 | `payments` | For live payments only, use the bank's upload and feedback file type strings in `upload` and `feedback`. Configure agreement identifiers in Processing. |
 | `processing` | Profile IDs and revisions by message type as shown above. |
 
-The supported scope is ordinary EUR SEPA v9 credit transfers and v10 payment reports. The bank's file type labels can differ from XML versions. Confirm them with the bank. Qualify the exact output, remittance data and response formats for your agreement before enabling live access.
+The supported scope is ordinary EUR SEPA transfers with a message or a structured reference. Nordea, OP, Danske Bank, OmaSp, Säästöpankki and Ålandsbanken use pain.001.001.09 with pain.002.001.10 feedback. Aktia and POP Pankki use pain.001.001.03 with pain.002.001.03 feedback. Processing lists these profiles as experimental. For Danske Bank, OmaSp, Säästöpankki, Aktia and POP Pankki the proposed submission date is the Finnish banking day of preparation. If it changes before dispatch, review the order again and prepare a new file. Never resubmit an uncertain upload. The bank's file type labels can differ from XML versions. Confirm them with the bank. Qualify the exact output, remittance data and response formats for your agreement before enabling live access.
 
-The simulator uses `https://ws-api.test.isecure.fi/v2`. OP and Nordea use `https://ws-api.isecure.fi/v2`. Live access requires `ISECURE_ENABLE_PRODUCTION=yes`. Payment processing additionally requires `ISECURE_ENABLE_PAYMENT_UPLOADS=yes`. Keep both unset in test environments. Protect Odoo's database, filestore, backups and logs as financial records. The API also supports Maventa invoice data and Vipps MobilePay reports separately from these add-ons.
+The simulator uses `https://ws-api.test.isecure.fi/v2`. Production connections use `https://ws-api.isecure.fi/v2`. Live access requires `ISECURE_ENABLE_PRODUCTION=yes`. Payment processing additionally requires `ISECURE_ENABLE_PAYMENT_UPLOADS=yes`. Keep both unset in test environments. Protect Odoo's database, filestore, backups and logs as financial records. The API also supports Maventa invoice data and Vipps MobilePay reports separately from these add-ons.
 
 ## Browser regression test
 

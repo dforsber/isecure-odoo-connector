@@ -6,7 +6,8 @@ import json
 import re
 from uuid import UUID
 
-from odoo import Command, fields, models
+from odoo import Command, api, fields, models
+from odoo.addons.isecure_bank_statement.banks import PAYMENT_BANKS
 from odoo.addons.isecure_bank_statement.models import gateway
 from odoo.addons.isecure_bank_statement.models.camt import Hold
 from odoo.exceptions import AccessError, UserError
@@ -32,10 +33,12 @@ def authorize(conn):
         conn.company_id != conn.env.company
         or not conn.enabled
         or not conn.managed
-        or conn.bank not in ("nordea", "osuuspankki")
+        or conn.bank not in PAYMENT_BANKS
     ):
         raise UserError(
-            conn.env._("Choose a connected OP or Nordea account in the active company.")
+            conn.env._(
+                "Choose a connected bank with a supported SEPA profile in the active company."
+            )
         )
     conn._validate_binding()
 
@@ -63,6 +66,13 @@ class Access(models.Model):
 
 class Connection(models.Model):
     _inherit = "isecure.bank.connection"
+
+    payment_supported = fields.Boolean(compute="_compute_payment_supported")
+
+    @api.depends("bank")
+    def _compute_payment_supported(self):
+        for row in self:
+            row.payment_supported = row.bank in PAYMENT_BANKS
 
     def action_payment_setup(self):
         authorize(self)

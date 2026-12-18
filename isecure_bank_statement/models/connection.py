@@ -3,6 +3,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from stdnum import iban as iban_check
 
+from ..banks import BANKS as LIVE_BANKS
 from . import gateway
 from .camt import KIND, Hold
 
@@ -11,8 +12,7 @@ BANKS = [
     ("maventa", "Maventa · invoices"),
     ("mobilepay", "Vipps MobilePay · settlements"),
     ("simulator", "Bank Simulator · gpgtest"),
-    ("osuuspankki", "OP · production"),
-    ("nordea", "Nordea · production"),
+    *((code, bank.label + " · production") for code, bank in LIVE_BANKS.items()),
 ]
 
 
@@ -39,6 +39,7 @@ class Connection(models.Model):
         "account.journal", required=True, ondelete="restrict", check_company=True
     )
     bank = fields.Selection(BANKS, default="simulator", required=True)
+    statement_type = fields.Char(string="Statement file type", readonly=True, copy=False)
     profile = fields.Char(
         required=True, help="Name of the server-side profile. Never enter a credential here."
     )
@@ -117,6 +118,10 @@ class Connection(models.Model):
         for vals in vals_list:
             journal = self.env["account.journal"].browse(vals["journal_id"])
             journal.check_access("read")
+            bank = LIVE_BANKS.get(vals.get("bank"))
+            label = vals.get("statement_type")
+            if label and (not bank or label not in bank.statements):
+                raise ValidationError(self.env._("Choose a supported file type for this bank."))
             if vals.get("bank") in PROVIDERS:
                 vals.update(iban=False, last_result=False, last_check=False, last_date=False)
                 continue
@@ -135,7 +140,7 @@ class Connection(models.Model):
 
     def write(self, vals):
         if set(vals).intersection(
-            {"profile", "journal_id", "bank", "company_id", "iban", "start_date"}
+            {"profile", "journal_id", "bank", "company_id", "iban", "start_date", "statement_type"}
         ) or (not self.env.su and set(vals) - {"enabled", "scheduled"}):
             raise AccessError(self.env._("Saved journal and profile bindings are immutable."))
         return super().write(vals)
@@ -199,7 +204,8 @@ class Connection(models.Model):
             )
 
     def _statement_kind(self):
-        return KIND
+        # Existing connections retain their previous listing and queued download keys.
+        return self.statement_type or KIND
 
     def _discover(self, client):
         refs = gateway.references(client, self._statement_kind())
